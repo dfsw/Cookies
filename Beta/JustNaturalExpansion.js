@@ -5167,13 +5167,14 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
                 seasonT: Game.seasonT,
                 baseSeason: Game.baseSeason
             };
-            if (MOD_SEASONS[Game.season] || MOD_SEASONS[Game.baseSeason]) {
+            // only mod season keys are blanked; a forced vanilla season (switcher) is saved as is
+            var blankSeason = !!MOD_SEASONS[Game.season], blankBase = !!MOD_SEASONS[Game.baseSeason];
+            if (blankSeason || blankBase) {
                 savedSeason = Game.season;
                 savedBaseSeason = Game.baseSeason;
                 savedSeasonT = Game.seasonT;
-                Game.season = '';
-                Game.baseSeason = '';
-                Game.seasonT = 0;
+                if (blankSeason) { Game.season = ''; Game.seasonT = 0; }
+                if (blankBase) Game.baseSeason = '';
                 seasonDirty = true;
             }
 
