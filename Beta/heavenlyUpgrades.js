@@ -165,7 +165,7 @@
                     entry('Lump tooltip enhancements', function() { return Game.Has('Sugar insight') || Game.Has('Sugar predictor'); }, function() { if (!Game.lumpTooltip) return false; if (Game.Has('Sugar predictor')) return !!Game._sugarPredictorHooked || typeof Game.getLumpPredictions === 'function'; return true; }, gameFlag('_lumpTooltipHooked'), setupLumpTooltipEnhancements),
                     entry('Big cookie image selector unlock', has('Big cookie image selector'), upExists('Cookie image selector'), upFlag('Cookie image selector', 'unlocked'), unlockBigCookieImageSelector),
                     entry('Garden save hook immediate', always, mgReady('Farm', ['save', 'plantsById']), function() { var M = minigameOf('Farm'); return !!(M && M.save && M.save._heavenlyUpgradesHooked); }, setupGardenSaveHookImmediate),
-                    entry('Aerated soil', has('Aerated soil'), mgReady('Farm', ['soils', 'plants'], function() { return typeof l === 'function'; }), function() { var M = minigameOf('Farm'); return !!(M && M._aeratedSoilHooked && M.soils && M.soils.aerated); }, setupAeratedSoil),
+                    entry('Aerated soil', has('Aerated soil'), mgReady('Farm', ['soils', 'plants'], function() { return typeof l === 'function'; }), function() { var M = minigameOf('Farm'); return !!(M && M._aeratedSoilHooked && M.soils && M.soils.aerated && hookedWith(M, 'load', '_jneAeratedLoad') && hookedWith(M, 'logic', '_jneAeratedLogic') && hookedWith(M, 'draw', '_jneAeratedDraw')); }, setupAeratedSoil),
                     entry('Heavenly plant unlocks', always, mgReady('Farm', ['getUnlockedN', 'plants']), mgFlag('Farm', '_heavenlyPlantUnlocksHooked'), setupHeavenlyPlantUnlocks),
                     entry('Garden new plants', always, function() { var M = minigameOf('Farm'); return !!(M && M.plants && M.plantsById && M.plants['bakerWheat']); }, function() { var M = minigameOf('Farm'); return !!(M && M._gardenPlantsInjected && !farmHooksLost(M) && M.plants && MOD_PLANT_KEYS.every(function(k) { return !!M.plants[k]; })); }, setupNewPlants),
                     entry('Plant all', has('Plant all'), mgReady('Farm', ['clickTile', 'useTool', 'plantsById']), function() { var M = minigameOf('Farm'); return !!(M && M.clickTile && M.clickTile._jnePlantAllHooked); }, setupPlantAll),
@@ -2700,7 +2700,8 @@
 
                 if (M.buildPanel) M.buildPanel();
             }
-            if (Game.Has('Aerated soil') && !M._aeratedSoilHooked) {
+            // hookOnce is idempotent; no flag gate, so a vanilla launch() that redefines M.logic gets re-wrapped
+            if (Game.Has('Aerated soil')) {
                 M._aeratedSoilHooked = true;
                 hookOnce(M, 'logic', '_jneAeratedLogic', function(orig) { return function() {
                     var M = minigameOf('Farm');
@@ -6694,6 +6695,8 @@
 
         // Save heavenly upgrades data - called during vanialla save
         function saveHeavenlyUpgradesData() {
+            // a loaded block not yet applied: live state is still blank, so keep the block
+            if (Game.JNE && Game.JNE.isLoadPending && Game.JNE.isLoadPending()) return;
             try {
                 var saveData = getSaveData();
                 if (!Game.JNE) Game.JNE = {};

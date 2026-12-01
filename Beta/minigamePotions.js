@@ -350,7 +350,7 @@ var POTIONS = [
         brewTime: 60*60*1,
         duration: 3600,
         misbrewChance: 0,
-        misbrew: null,
+        misbrew: "Does not misbrew.",
         reagents: { rabbit_feet: 1, divine_extraction: 1, magical_infusion: 1 },
     },
     {

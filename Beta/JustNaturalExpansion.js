@@ -144,10 +144,7 @@
 
     // Modular lifetime variable capture system
     var sessionBaselines = {
-        cookieClicks: 0,
-        reindeerClicked: 0,
         wrinklersPopped: 0,
-        pledges: 0,
         lanternsClicked: 0
     };
 
@@ -470,28 +467,26 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         if (!Game.JNE) Game.JNE = {};
         Game.JNE.bingoJackpotWins = Game.JNE.bingoJackpotWins || 0;
         Game.JNE.cookieFishCaught = Game.JNE.cookieFishCaught || 0;
-        sessionBaselines.cookieClicks = Game.cookieClicks || 0;
-        sessionBaselines.reindeerClicked = Game.reindeerClicked || 0;
         sessionBaselines.wrinklersPopped = Game.wrinklersPopped || 0;
-        sessionBaselines.pledges = Game.pledges || 0;
         trackedWrinklersPopped = Game.wrinklersPopped || 0;
         Object.keys(sessionDeltas).forEach(key => sessionDeltas[key] = 0);
     }
 
+    // runs before vanilla zeroes the run counters, so it reads the live values
+    function foldRunCounters() {
+        lifetimeData.totalCookieClicks = (lifetimeData.totalCookieClicks || 0) + (Game.cookieClicks || 0);
+        lifetimeData.reindeerClicked = (lifetimeData.reindeerClicked || 0) + (Game.reindeerClicked || 0);
+        lifetimeData.pledges = (lifetimeData.pledges || 0) + (Game.pledges || 0);
+    }
+
     function captureLifetimeData() {
         if (hasCapturedThisAscension) return;
-        var totalCookieClicks = sessionBaselines.cookieClicks;
-        var totalReindeerClicked = sessionBaselines.reindeerClicked;
-        var totalPledges = sessionBaselines.pledges;
         var currentCookieFish = (Game.JNE && Game.JNE.cookieFishCaught) ? Game.JNE.cookieFishCaught : 0;
         lifetimeData.cookieFishCaught = (lifetimeData.cookieFishCaught || 0) + currentCookieFish;
         if (Game.JNE) Game.JNE.cookieFishCaught = 0;
         var currentBingoJackpots = (Game.JNE && Game.JNE.bingoJackpotWins) ? Game.JNE.bingoJackpotWins : 0;
         lifetimeData.bingoJackpotWins = (lifetimeData.bingoJackpotWins || 0) + currentBingoJackpots;
         if (Game.JNE) Game.JNE.bingoJackpotWins = 0;
-        lifetimeData.totalCookieClicks += totalCookieClicks;
-        lifetimeData.reindeerClicked += totalReindeerClicked;
-        lifetimeData.pledges += totalPledges;
         lifetimeData.lanternsClicked = (lifetimeData.lanternsClicked || 0) + (modTracking.lanternsClicked || 0);
         modTracking.lanternsClicked = 0;
         lifetimeData.turkeysCaught = (lifetimeData.turkeysCaught || 0) + (modTracking.turkeysCaught || 0);
@@ -4053,6 +4048,7 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         // Lifetime tracking hooks
         wrapInto(reincarnateOrig, Game, 'Reincarnate', function(orig) {
             return function(bypass) {
+                if (bypass) foldRunCounters();
                 if (bypass && !puzzleModeActive && !accomplishmintActive) {
                     var bank = Game.Objects['Bank'] && Game.Objects['Bank'].minigame;
                     lifetimeData.stockMarketAssets = (lifetimeData.stockMarketAssets || 0) + (bank ? bank.profit || 0 : 0);
@@ -9551,7 +9547,7 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
                 n++;
                 if (!Game.Upgrades[k].bought) return false;
             }
-            return n > 0;
+            return n >= 279;
         });
 
         checkAndMarkBeyondTheLeaderboard();
@@ -10015,6 +10011,7 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         Game.JNE.enableCookieAgeFromSave = false;
     }
     Game.JNE.isLoadingFromSave = true; // Start true so ticker skips updates until first save is loaded
+    Game.JNE.isLoadPending = function() { return pendingInitTimerId !== null; };
     Game.JNE.cookieAgeProgress = cookieAgeProgress;
     Game.JNE.shadowAchievementMode = shadowAchievementMode;
     Game.JNE.createAchievement = createAchievement;
