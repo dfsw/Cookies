@@ -1118,7 +1118,21 @@
             Game._jneBrinklerBitsHooked = true;
         }
 
+        // clicklers pop with their own title and the Clicklers icon
+        function setupClicklerPopNotice() {
+            if (Game._jneClicklerPopHooked || !Game.UpdateWrinklers) return;
+            var call = 'Game.Notify(me.type==1?loc("Exploded a shiny wrinkler"):loc("Exploded a wrinkler"),loc("Found <b>%1</b>!",loc("%1 cookie",LBeautify(me.sucked))),[19,8],6);';
+            var upd = Game.UpdateWrinklers.toString();
+            if (upd.split(call).length !== 2) return;
+            window.jneClicklerPopIcon = JNE.icon(14, 27, 'custom');
+            var popped = 'Game.Notify(me.type==2?"Exploded a clickler":(me.type==1?loc("Exploded a shiny wrinkler"):loc("Exploded a wrinkler")),loc("Found <b>%1</b>!",loc("%1 cookie",LBeautify(me.sucked))),me.type==2?window.jneClicklerPopIcon:[19,8],6);';
+            Game.UpdateWrinklers = (0, eval)('(' + upd.replace(call, popped) + ')');
+            Game._jneClicklerPopHooked = true;
+        }
+
         function setupBrinklers() {
+            // before setupBrinklerBits: it wraps UpdateWrinklers with an inRect parameter this patch can't re-create
+            setupClicklerPopNotice();
             setupBrinklerBits();
             if (!Game.DrawWrinklers || Game._jneBrinklerDrawHooked) return;
             var marker = "else if (Game.season=='christmas') pic=Game.WINKLERS?'winterWinkler.png':'winterWrinkler.png';";
@@ -1211,6 +1225,12 @@
             var owned = function() { return Game.Has('Idle clicks'); };
             var boostOf = function(f) { return !owned() || f < 0.03 ? 1 : 1 + betterMult() * Math.pow(f, exp); };
             Game.registerHook('cookiesPerClick', function(c) { return c * boostOf(idle.fill); }, 'JNE idle clickers boost');
+            // Cursed finger returns its own buff power after the hooks run, so the boost is applied here too
+            var origMouseCps = Game.mouseCps;
+            Game.mouseCps = function() {
+                var v = origMouseCps.apply(this, arguments);
+                return Game.hasBuff('Cursed finger') ? v * boostOf(idle.fill) : v;
+            };
             Game.registerHook('click', function() { if (owned()) idle.fill = Math.max(0, idle.fill - 0.03); }, 'JNE idle clickers drain');
             Game.registerHook('reset', function() { idle.fill = 0; idle.shown = 0; }, 'JNE idle clickers reset');
             // vanilla only recalculates click power on gain changes, so refresh it before each press to use the current bar
@@ -2736,8 +2756,7 @@
             var M = farm && farm.onMinigame && farm.minigameLoaded && farm.minigame;
             var el = M && M.plants && l('gardenSeedsUnlocked');
             if (!el) return;
-            // innerHTML reads are costly; vanilla can rewrite the label, so check a few times a second
-            if (Game.drawT % 8) return;
+            // vanilla rewrites this label every 10 draws; a throttled check flickers the suffix, so check every draw
             var total = 0, got = 0;
             for (var key in SEED_UPGRADES) {
                 var p = M.plants[key];
@@ -5161,7 +5180,7 @@
 
             // load() will restore from save data
             if (Game.cookieImageType === undefined) Game.cookieImageType = 0;
-            if (!Game.CookiesByChoice) Game.CookiesByChoice = {0: {name: 'Perfect cookie', icon: [5, 3], pic: 'perfectCookie.png'}, 1: {name: 'Imperfect cookie', icon: [9, 3], pic: 'imperfectCookie.png'}, 2: {name: 'Snickerdoodle', icon: [29, 10], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/snickerdoodle.png'}, 3: {name: 'Chocolate Cookie', icon: [10, 3], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/chocolate.png'}, 4: {name: 'Oatmeal Raisin Cookie', icon: [6, 3], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/oatmeal.png'}, 5: {name: 'Thumbprint Cookie', icon: [25, 32], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/sugarjam.png'}, 6: {name: 'Oreo Cookie', icon: [16, 3], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/oreo.png'}, 7: {name: 'Heart Cookie', icon: [20, 3], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/heartcookie.png'}, 8: {name: 'Pixel Cookie', icon: [20, 33], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/pixel.png'}, 9: {name: 'Eaten Cookie', icon: [22, 16], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/eaten.png'}, 10: {name: 'Gingerbread Cookie', icon: [18, 4], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/gingerbread.png'}, 11: {name: 'Smiley Cookie', icon: [24, 18], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/smiley.png'}, 12: {name: 'Jam Cookie', icon: [26, 33], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/jamcookie.png'}, 13: {name: 'Red Velvet Cookie', icon: [15, 5], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/velvet.png'}, 14: {name: 'Sugar Cookie', icon: [2, 4], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/sugar.png'}, 15: {name: 'Macaron', icon: [22, 3], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/macaron.png'}, 16: {name: 'Sprinkle Cookie', icon: [21, 14], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/sprinkle.png'}, 17: {name: 'Winter Biscuit', icon: [13, 10], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/snow.png'}, 18: {name: 'The Actual Cookie', icon: [10, 0], pic: 'https://raw.githubusercontent.com/dfsw/Cookies/main/assets/CookieImg/theactualcookie.png'}, 19: {name: 'Heart Eyes Cookie', icon: [30, 12], pic: 'https://raw.githubusercontent.com/dfsw/Cookies/main/assets/CookieImg/hearteyes.png'}, 20: {name: 'Laughing Cookie', icon: [28, 34], pic: 'https://raw.githubusercontent.com/dfsw/Cookies/main/assets/CookieImg/laughing.png'}, 21: {name: 'Sun Cookie', icon: JNE.icon(14, 12, 'custom'), pic: 'https://raw.githubusercontent.com/dfsw/Cookies/main/assets/CookieImg/sun.png'}, 22: {name: 'Moon Cookie', icon: JNE.icon(9, 12, 'custom'), pic: 'https://raw.githubusercontent.com/dfsw/Cookies/main/assets/CookieImg/moon.png'}};
+            if (!Game.CookiesByChoice) Game.CookiesByChoice = {0: {name: 'Perfect cookie', icon: [5, 3], pic: 'perfectCookie.png'}, 1: {name: 'Imperfect cookie', icon: [9, 3], pic: 'imperfectCookie.png'}, 2: {name: 'Snickerdoodle', icon: [29, 10], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/snickerdoodle.png'}, 3: {name: 'Chocolate Cookie', icon: [10, 3], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/chocolate.png'}, 4: {name: 'Oatmeal Raisin Cookie', icon: [6, 3], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/oatmeal.png'}, 5: {name: 'Thumbprint Cookie', icon: [25, 32], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/sugarjam.png'}, 6: {name: 'Oreo Cookie', icon: [16, 3], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/oreo.png'}, 7: {name: 'Heart Cookie', icon: [20, 3], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/heartcookie.png'}, 8: {name: 'Pixel Cookie', icon: [20, 33], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/pixel.png'}, 9: {name: 'Eaten Cookie', icon: [22, 16], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/eaten.png'}, 10: {name: 'Gingerbread Cookie', icon: [18, 4], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/gingerbread.png'}, 11: {name: 'Smiley Cookie', icon: [24, 18], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/smiley.png'}, 12: {name: 'Jam Cookie', icon: [26, 33], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/jamcookie.png'}, 13: {name: 'Red Velvet Cookie', icon: [15, 5], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/velvet.png'}, 14: {name: 'Sugar Cookie', icon: [2, 4], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/sugar.png'}, 15: {name: 'Macaron', icon: [22, 3], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/macaron.png'}, 16: {name: 'Sprinkle Cookie', icon: [21, 14], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/sprinkle.png'}, 17: {name: 'Winter Biscuit', icon: [13, 10], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/snow.png'}, 18: {name: 'The Actual Cookie', icon: [10, 0], pic: 'https://raw.githubusercontent.com/dfsw/Cookies/main/assets/CookieImg/theactualcookie.png'}, 19: {name: 'Heart Eyes Cookie', icon: [30, 12], pic: 'https://raw.githubusercontent.com/dfsw/Cookies/main/assets/CookieImg/hearteyes.png'}, 20: {name: 'Laughing Cookie', icon: [28, 34], pic: 'https://raw.githubusercontent.com/dfsw/Cookies/main/assets/CookieImg/laughing.png'}, 21: {name: 'Sun Cookie', icon: JNE.icon(14, 12, 'custom'), pic: 'https://raw.githubusercontent.com/dfsw/Cookies/main/assets/CookieImg/sun.png'}, 22: {name: 'Moon Cookie', icon: JNE.icon(9, 12, 'custom'), pic: 'https://raw.githubusercontent.com/dfsw/Cookies/main/assets/CookieImg/moon.png'}, 23: {name: 'Cream Cookie', icon: [29, 4], pic: 'https://raw.githubusercontent.com/dfsw/Cookies/main/assets/CookieImg/creamcookie.png'}};
             new Game.Upgrade('Cookie image selector', 'Lets you pick which cookie image to display.', 0, [5, 3]);
             Game.last.pool = 'toggle';
             Game.last.order = 51002;
@@ -5899,7 +5918,7 @@
 
             createHeavenlyUpgrade({
                 name: 'Even more cookies of unusual size', order: 1050.018, price: 7.5e19, icon: JNE.icon(10, 1, 'custom'), pos: [504, 1513],
-                ddesc: 'Adds <b>5</b> additional cookie options to your <b>big cookie image selector</b>.<q>C.O.U.S? I don\'t think they exist.</q>',
+                ddesc: 'Adds <b>6</b> additional cookie options to your <b>big cookie image selector</b>.<q>C.O.U.S? I don\'t think they exist.</q>',
                 require: ['Big cookie image selector']
             });
 
