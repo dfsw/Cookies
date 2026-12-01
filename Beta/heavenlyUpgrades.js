@@ -167,7 +167,7 @@
                     entry('Garden save hook immediate', always, mgReady('Farm', ['save', 'plantsById']), function() { var M = minigameOf('Farm'); return !!(M && M.save && M.save._heavenlyUpgradesHooked); }, setupGardenSaveHookImmediate),
                     entry('Aerated soil', has('Aerated soil'), mgReady('Farm', ['soils', 'plants'], function() { return typeof l === 'function'; }), function() { var M = minigameOf('Farm'); return !!(M && M._aeratedSoilHooked && M.soils && M.soils.aerated); }, setupAeratedSoil),
                     entry('Heavenly plant unlocks', always, mgReady('Farm', ['getUnlockedN', 'plants']), mgFlag('Farm', '_heavenlyPlantUnlocksHooked'), setupHeavenlyPlantUnlocks),
-                    entry('Garden new plants', always, function() { var M = minigameOf('Farm'); return !!(M && M.plants && M.plantsById && M.plants['bakerWheat']); }, mgFlag('Farm', '_gardenPlantsInjected'), setupNewPlants),
+                    entry('Garden new plants', always, function() { var M = minigameOf('Farm'); return !!(M && M.plants && M.plantsById && M.plants['bakerWheat']); }, function() { var M = minigameOf('Farm'); return !!(M && M._gardenPlantsInjected && !farmHooksLost(M) && M.plants && MOD_PLANT_KEYS.every(function(k) { return !!M.plants[k]; })); }, setupNewPlants),
                     entry('Plant all', has('Plant all'), mgReady('Farm', ['clickTile', 'useTool', 'plantsById']), function() { var M = minigameOf('Farm'); return !!(M && M.clickTile && M.clickTile._jnePlantAllHooked); }, setupPlantAll),
                     entry('Soil inspector', has('Soil inspector'), mgReady('Farm', ['tileTooltip', 'getMuts', 'getTile', 'plants', 'plantsById', 'soilsById', 'plotBoost']), mgFlag('Farm', '_soilInspectorHooked'), setupSoilInspector),
                     entry('Golden cookie predictor overlay', always, function() { var st = Game.shimmerTypes && Game.shimmerTypes['golden']; return !!(Game.registerHook && st && st.popFunc); }, gameFlag('_goldenCookiePredictorHooked'), setupGoldenCookiePredictor),
@@ -2798,6 +2798,11 @@
             M.getUnlockedN();
         }
 
+        // the farm's functions can be replaced while our setup flags on M survive
+        function farmHooksLost(M) {
+            return !!(M._iconFixSetup && M.buildPlot && !hookedWith(M, 'buildPlot', '_jnePlantPlot'));
+        }
+
         function setupNewPlants() {
             var farm = Game.Objects['Farm'];
             if (!farm || !farm.minigameLoaded || !farm.minigame) {
@@ -2811,11 +2816,19 @@
 
 
 
-            if (M._gardenPlantsInjected) {
+            if (farmHooksLost(M)) {
+                clearHookFlags('Farm', FARM_HOOK_FLAGS);
+                M._resetHooked = false;
+                M._initSwapped = false;
+            }
+
+            if (M._gardenPlantsInjected && MOD_PLANT_KEYS.every(function(k) { return !!M.plants[k]; })) {
                 setupPlantHooks(M);
                 applyPendingGarden();
                 return;
             }
+            // the farm was rebuilt without its mod plants: inject them again
+            M._gardenPlantsInjected = false;
 
             //something went wrong bail
             if (!M.plants['bakerWheat']) {
@@ -3038,7 +3051,7 @@
                 M._resetHooked = true;
                 hookOnce(M, 'reset', '_jneGardenReset', function(orig) { return function(hard) {
                     var M = minigameOf('Farm');
-                    if (hard && Game.JNE) Game.JNE._pendingGarden = null;
+                    if (hard && Game.JNE) { Game.JNE._pendingGarden = null; Game.JNE._gardenHardReset = true; }
                     // Clear the flag so custom plants get re-injected after reset
                     M._gardenPlantsInjected = false;
                     orig.call(this, hard);
@@ -3140,7 +3153,9 @@
                     for (var key in M.plants) {
                         var me = M.plants[key];
                         if (me && isModPlant(key) && me.id !== undefined) {
-                            css += '.gardenSeedIcon#gardenSeedIcon-' + me.id + ' { background-image: url(\'' + customSheet + '\') !important; }\n';
+                            // position in the stylesheet too: vanilla's inline row (34 * 48px) lands off the sheet
+                            var pos = iconMap[me.icon] ? 'background-position: ' + iconMap[me.icon].baseX + 'px ' + iconMap[me.icon].baseY + 'px !important; ' : '';
+                            css += '.gardenSeedIcon#gardenSeedIcon-' + me.id + ' { background-image: url(\'' + customSheet + '\') !important; ' + pos + '}\n';
                         }
                     }
                     style.textContent = css;
@@ -3227,7 +3242,6 @@
                     M._addCustomPlantCSSRules();
                     M._markVanillaSeeds();
                     M._markCustomSeeds();
-
                     for (var i in M.plants) {
                         var me = M.plants[i];
                         if (me && isModPlant(me.key)) {
@@ -6554,7 +6568,10 @@
                 }
                 saveData.garden.modPlants = modPlants;
                 saveData.garden.modSeedsUnlocked = {};
-                MOD_PLANT_KEYS.forEach(function(k) { saveData.garden.modSeedsUnlocked[k] = M.plants[k].unlocked || 0; });
+                // a vanilla Farm load zeroes mod seeds until they are restored, so a save in that gap keeps the held seed
+                // unless a hard reset has wiped the garden since
+                var heldSeeds = !Game.JNE._gardenHardReset && held && held.modSeedsUnlocked;
+                MOD_PLANT_KEYS.forEach(function(k) { saveData.garden.modSeedsUnlocked[k] = M.plants[k].unlocked || (heldSeeds && heldSeeds[k]) || 0; });
             } else if (held) {
                 // farm not loaded, plants not injected, or block not applied yet: keep the last known block
                 saveData.garden = JSON.parse(JSON.stringify(held));
@@ -6787,7 +6804,10 @@
 
         // Seeds and planted mod plants apply once the farm is loaded and the mod plants injected; until then the block is held.
         function applyPendingGarden() {
-            var g = Game.JNE && Game.JNE._pendingGarden;
+            // after the held block is applied it stays in the saved data, so a rebuilt farm can take its seeds back
+            var fromPending = !!(Game.JNE && Game.JNE._pendingGarden);
+            var saved = Game.JNE && Game.JNE.heavenlyUpgradesSavedData;
+            var g = fromPending ? Game.JNE._pendingGarden : (!Game.JNE._gardenHardReset && saved && saved.garden);
             var M = loadedMinigame('Farm');
             if (!g || !modPlantsReady(M)) return false;
             if (g.modSeedsUnlocked) {
@@ -6820,7 +6840,7 @@
                     }
                 }
             }
-            Game.JNE._pendingGarden = null; // cleared once the data is in, so a failure above is retried
+            if (fromPending) Game.JNE._pendingGarden = null; // cleared once the data is in, so a failure above is retried
             if (M.computeEffs) M.computeEffs();
             if (M.buildPanel) {
                 M.buildPanel();
@@ -6854,6 +6874,7 @@
                 }
             }
             Game.JNE._pendingGarden = JSON.parse(JSON.stringify(saveData.garden));
+            Game.JNE._gardenHardReset = false;
             applyPendingGarden();
         }
 
@@ -7054,12 +7075,18 @@
             }
         }
 
-        function restoreBuffs(saveData) {
+        // onlyMissing: a duplicate load skips buffs that are still running
+        function restoreBuffs(saveData, onlyMissing) {
             // Restore  buffs
             if (saveData.buffs && Array.isArray(saveData.buffs) && Game.gainBuff) {
                 setupCustomBuffTypes();
                 for (var i = 0; i < saveData.buffs.length; i++) {
                     var savedBuff = saveData.buffs[i];
+                    if (onlyMissing && savedBuff && Game.buffTypesByName && Game.buffTypesByName[savedBuff.type] && Game.hasBuff) {
+                        var bt = Game.buffTypesByName[savedBuff.type];
+                        var shown = bt.func ? bt.func(savedBuff.time, savedBuff.power || 1).name : null;
+                        if (shown && Game.hasBuff(shown)) continue;
+                    }
                     if (savedBuff && savedBuff.type && savedBuff.time !== undefined) {
                         try {
                             Game.gainBuff(savedBuff.type, savedBuff.time, savedBuff.power || 1);
@@ -7097,6 +7124,10 @@
                 if (saveData.switches && saveData.switches.fortuneChimeType !== undefined) {
                     Game.fortuneChimeType = saveData.switches.fortuneChimeType;
                 }
+                // a vanilla load clears Game.buffs and the permanent god slots, so a rapid second load must put them back
+                restoreBuffs(saveData, true);
+                restorePantheon(saveData);
+                restoreGarden(saveData);
                 //Clear flag before returning or saves will be blocked forever
                 Game.JNE._isRestoringData = false;
                 return;
