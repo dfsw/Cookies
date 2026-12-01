@@ -834,7 +834,7 @@ var REAGENTS = [
         name: "Immortal Essence",
         icon: [19, 7, 'main'],
         flavor: "Distilled from a plant that refused to die. Does harvesting it kill it? The question remains eternal.",
-        gather: "Found by harvesting any mature immortal plant in the Garden, or from completeing a Clone Escape scenario.",
+        gather: "Found by harvesting any mature immortal plant in the Garden, or from completeing Clone Escape scenarios.",
         dropChance: 0.25,
     },
     {
@@ -3760,6 +3760,7 @@ PotionsM._onCookieClick = function() {
     }
 };
 
+PotionsM.reagentsCollected = function() { return G.totalReagentsCollected || 0; };
 PotionsM._addReagent = function(reagentId, amount, source) {
     // Don't award reagents if minigame isn't loaded or building level < 1
     if (!PotionsM.parent || PotionsM.parent.level < 1 || !Game._potionsGrimoireReady || Game.ascensionMode == 1) return;

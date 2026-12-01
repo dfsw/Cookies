@@ -14,7 +14,7 @@ Big thanks to the amazing folks in the [Cookie Clicker Discord](https://discord.
 
 Thank you to the "beta" testers who were willing to help me balance and test, I have now struck a balance between people saying things are too hard and things are too easy, which I suspect is the sweet middle ground. 
 
-Special thanks to CursedSliver, The_1_Shadow, Fractyl, and Narhard GD for donating art to the mod, anyone who wants to improve and donate art is more than welcome as it is not my skillset, all art is temporary until someone donates something improved. 
+Special thanks to CursedSliver, The_1_Shadow, Kyle, Fractyl, and Narhard GD for donating art to the mod, anyone who wants to improve and donate art is more than welcome as it is not my skillset, all art is temporary until someone donates something improved. 
 
 ## Installation Directions
 
@@ -57,20 +57,22 @@ The mobile version of Cookie Clicker does not support mods at this time.
 
 ## Changelog  
 
-### Version 0.9.0 - Heaven and Hell
+### **Version 0.9.0 - Major Version - Heaven and Hell**
 * Added 53 new Heavenly Upgrades bringing the total to 150. There is a lot to discover and hopefully new content for those JNE end game players and some new stuff for mid JNE game people as well. 
 * Some existing heavenly upgrades may have been reordered, repriced, buffed, or nerfed. Hopefully nothing too devasting for anyone (please read Sugar predictor I to IV descriptions), but as always I am open to community feedback. 
 * Added a handful of new achievements to go along with the new heavenly upgrades.
 * Fixed a bug that would prevent the fortune cookie sounds from playing on Steam. 
 * Fixed the order a lot of things (cookies, HUs, etc) show up in the stats menu to be more logical. 
-* Potion Class Rabbit Feet are now called Lucky Charms and may be found on Easter Golden Cookies and by collecing Turkey Wishbones during Thanksgiving.
+* Potion Class Rabbit Feet are now called Lucky Charms and may be found on Easter Golden Cookies and by collecing Wishbones from Turkeys during Thanksgiving.
 * Shift clicking a corner tag in Clone Escape now rotates corner tags in reverse direction, control+shift clicking clears a corner tag. 
 * Spirit of Protection and Ointment of Plenty have had their effects buffed.
 * Tears of Landis potion is now less destructive and Dew of Secrets is a little better. 
 * Other tweaking and balancing of potions. 
-* You may now hold shift when clicking to discard a newly discovered potion instead of using it, but you will not learn the recipe. 
-* Generation 4 Clone Escape puzzles now featuring a new clue type (Which appears in ~35% of decks)! More balanced, more dificulty attuned, more fun, all that stuff too. 
-* Minor bug fixes, improvements, and code cleanup. 
+* You may now hold shift when clicking to discard a newly discovered potion instead of using it, but you will not learn the recipe. It can be remade with the same recipe at a later time. 
+* Generation 4 Clone Escape puzzles now featuring two clue types! More balanced, more dificulty attuned, more fun, and all that stuff too. 
+* Slogreth's behavior once again matches his description in regards to potions.
+* Minor bug fixes, balance changes, improvements, and code cleanup. 
+* As a fun aside the previous Heavenly Upgrades patch was released in December of last year too, its a Christmas miracle!
 
 ### Version 0.8.6
 * Fix for Thanksgiving cookie display on Steam version, one of these days Orteil will update Steam and these headaches will go away. 
@@ -127,7 +129,7 @@ The mobile version of Cookie Clicker does not support mods at this time.
 (There was no 0.8.1 version and I don't want to talk about it.)
 
 
-### Version 0.8.0 - Major Version - Clones!
+### **Version 0.8.0 - Major Version - Clones!**
 * Introducing Clone Escape, an entirely new minigame for the Yous building. You have been hired as a temporary worker for the highly respected Clone Recovery & Sorting® company. Your task is sorting out who is a clone and who is an authenic. Use logic, reason, and deduction to accomplish your task and earn powerful combo building rewards. 
 * Discord link works on Steam again, come join us!
 * Downline now provides full prestige CpS even when frozen but current round CpS is still reduced. 
@@ -153,7 +155,7 @@ The mobile version of Cookie Clicker does not support mods at this time.
 * Fixed a bug that could result in lost achievement progress if you attempted to reload a save on the ascension screen while in Accomplishmint mode and reloaded into a game without the mod being loaded. 
 * Major refactor and reworking of Mysteries of the Puzzle Age to make things more stable and maintainable. 
 
-### Version 0.7.0 - Major Version - A New Challenge
+### **Version 0.7.0 - Major Version - A New Challenge**
 * New challenge mode, Puzzle Mode. Allows you to play without earning prestige but with everything unlocked to complete the puzzle pack. Puzzles are no longer restricted to end game players, anyone who can ascend can complete them now. Challenge modes are started by selecting the cookie icon during ascension. 
 * New challenge mode, Accomplishmint. Temporarily reset all your achievements and play against a sped up version of Cookie Clicker to see how many achievements you can earn in 60 minute limited version of Cookie Clicker. 
 * Two new kittens have found their way into the mix for those who are really pushing those achievement counts up. 
@@ -227,7 +229,7 @@ The mobile version of Cookie Clicker does not support mods at this time.
 * Minor bug fixes and improvements.
 
 
-**Major Version 0.6.0 - Potions, Balance, and Bugs!**
+### **Major Version 0.6.0 - Potions, Balance, and Bugs!**
 * Potions Lab now has its own Prestige system, accessible after unlocking all potions, if you can find the slightly hidden access. There’s a lot more to discover, and even more alchemy fun awaits.
 * Refactored a bunch of stuff to hopefully make compatibility with other mods more stable, so we see fewer crashes, lockups, and performance issues. It is still recommended to load Just Natural Expansion last in your mod list if you are running multiple mods. While this makes things more stable, it touches a lot of different code points. I believe I have tested thoroughly, but please report anything that is not working right.
 * Fixed a bug with Balm of Merlin not applying correctly.
@@ -278,8 +280,7 @@ The mobile version of Cookie Clicker does not support mods at this time.
 * Minor tweaks to Potions Class Reagent drop conditions/rates for balance. 
 * Pivot! in Downline may now only be used once an hour. 
 * Downline prestiage releases are now sped up in the golden ratio, which honestly makes more sense than what we were doing before. 
-* Additional bug fixes, stability improvements, and general code cleanup and 
-simplification.
+* Additional bug fixes, stability improvements, and general code cleanup and simplification.
 
 ### Version 0.5.3
 * Updated the logic of how aerated soil works to make it more inline with the intention of the upgrade. 

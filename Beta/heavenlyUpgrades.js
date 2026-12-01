@@ -347,9 +347,10 @@
                 }
             }
             if (Game.Upgrades && Game.Upgrades['The checkbox']) {
-                var now = jneEvery('_jneCheckboxLastRoll', 3600000);
+                var now = jneEvery('_jneCheckboxLastRoll', 3600000);//3600000
                 if (now && Game.Upgrades['The checkbox'].bought && Math.random() < 0.01)
                     {
+                        //ok so it does do something but how disappointed are you in what it does?
                         Game.Earn(Game.Has('Improved checkboxes') ? 1000 : 1);
                     }
             }
@@ -763,8 +764,7 @@
             if (!slots) return;
             while (slots.length < PERMANENT_SLOT_NAMES.length) slots.push(-1);
         }
-        // Vanilla's picker draws its left crate from the numerals sheet, which has no VI: slot VI gets the custom icon there.
-        // Re-checked each tick, so a reassigned Game.AssignPermanentSlot is wrapped too.
+
         function ensurePermanentPicker() {
             var assign = Game.AssignPermanentSlot;
             if (!assign || assign._jneSlotVI) return;
@@ -941,7 +941,7 @@
                 return mult;
             }; });
 
-            // tooltips: the vanilla first sentence reads "<b>7%</b> more efficient and <b>7%</b> cheaper"
+            // tooltips
             for (var i = 1; i <= 20; i++) {
                 var up = Game.Upgrades['Fortune #' + ('00' + i).slice(-3)];
                 if (!up || up._jneTypistDesc) continue;
@@ -976,9 +976,9 @@
                                     var unit = window.modSettings.cpsDisplayUnit;
                                     if (multipliers[unit] && unitLabels[unit]) {
                                         var convertedValue = baseCps * multipliers[unit];
-                                        var className = cpsElement.className || '';
-                                        cpsElement.innerHTML = unitLabels[unit] + ' ' + Beautify(convertedValue, 1);
-                                        cpsElement.className = className;
+                                        var text = unitLabels[unit] + ' ' + Beautify(convertedValue, 1);
+                                        // skip the write when unchanged; it runs every frame
+                                        if (cpsElement.textContent !== text) cpsElement.innerHTML = text;
                                     }
                                 }
                             }
@@ -1091,7 +1091,6 @@
             Game._jneCpsModifiersHooked = true;
         }
 
-        // Brinkler bursts use brinklerbits.png (GitHub, then jsDelivr); same 8-frame 100x200 layout as vanilla
         function setupBrinklerBits() {
             if (Game._jneBrinklerBitsHooked || !Game.UpdateWrinklers || !Game.particlesDraw) return;
             var expr = "me.type==1?'shinyWrinklerBits.png':'wrinklerBits.png'";
@@ -1106,7 +1105,7 @@
             probe.src = BITS.primary;
             window.jneBrinklerBits = function() { return bitsUrl; };
             window.jneIsBrinklerBits = function(s) { return s === BITS.primary || s === BITS.fallback; };
-            // vanilla's inRect lives inside main.js's closure, so the copy gets its own (same maths)
+            // vanilla's inRect lives inside main.js's closure, so the copy gets its own
             var jneInRect = function(x, y, rect) {
                 var dx = x + Math.sin(-rect.r) * (-(rect.h / 2 - rect.o)), dy = y + Math.cos(-rect.r) * (-(rect.h / 2 - rect.o));
                 var h1 = Math.sqrt(dx * dx + dy * dy);
@@ -1147,7 +1146,6 @@
                 if (feeding.length) Game.cpsSucked *= 1 - brinklers().length / feeding.length;
                 return cps;
             }, 'JNE brinkler wither');
-            // wraps mouseCps: vanilla overwrites the click after the hooks while Cursed finger is active; full click kept for the feed
             var full = 0, share = 0, mouseCps = Game.mouseCps;
             Game.mouseCps = function() {
                 full = mouseCps.apply(this, arguments);
@@ -1233,8 +1231,10 @@
                 // drops animate at 3% per dropMs but never trail the real meter by more than one drop; refills show at once
                 idle.shown = Math.min(idle.shown, idle.fill + 0.03);
                 idle.shown = idle.shown > idle.fill ? Math.max(idle.fill, idle.shown - 0.03 * dt / dropMs) : idle.fill;
-                fillL.style.width = (idle.shown * 100) + '%';
-                fillL.style.backgroundPosition = (-Game.realT * 0.5) + 'px 0px';
+                var w = (idle.shown * 100) + '%';
+                if (w !== idle.w) { fillL.style.width = w; idle.w = w; }
+                var bp = (-Game.realT * 0.5) + 'px 0px';
+                if (bp !== idle.bp) { fillL.style.backgroundPosition = bp; idle.bp = bp; }
             }, 'JNE idle clickers draw');
         }
 
@@ -1516,7 +1516,7 @@
                     var p = base * mult;
                     if (Math.random() < p) me.type = 1;
                 }
-                if (me.type === 0 && Game.Has('Clicklers') && Math.random() < (Game.Has('An interesting species') ? 0.2 : 0.1)) me.type = 2;
+                if (me.type === 0 && Game.Has('Clicklers') && Math.random() < (1 / 250) * (Game.Has('An interesting species') ? 2 : 1)) me.type = 2;
                 return me;
             };
             Game.SpawnWrinkler._jneShinyHooked = true;
@@ -1583,7 +1583,7 @@
                 return selfPromoterActive() ? cps * selfPromoterBoost() : cps;
             });
             // the banner number; skipped while vanilla shows '?' before the first fetch
-            Game.registerHook('logic', function() {
+            Game.registerHook('check', function() {
                 var el = l('heraldsAmount');
                 if (!el || !selfPromoterActive() || !/^[\d.]+$/.test(el.textContent)) return;
                 var want = String(Math.floor(selfPromoterHeralds()));
@@ -1846,6 +1846,15 @@
             }
         }
 
+        // beneficial golden cookie buffs by vanilla display name; potions and other sources keep running
+        var GOLDEN_BUFF_NAMES = ['Frenzy', 'Elder frenzy', 'Dragon Harvest', 'Everything must go', 'Cursed finger', 'Click frenzy', 'Dragonflight', 'Cookie storm'];
+        function endGoldenBuffs() {
+            var names = GOLDEN_BUFF_NAMES.slice();
+            var bb = Game.goldenCookieBuildingBuffs;
+            if (bb) for (var k in bb) names.push(bb[k][0]);
+            names.forEach(function(n) { var b = Game.hasBuff(n); if (b) b.time = 0; });
+        }
+
         function applySlotGodHook(M) {
             hookOnce(M, 'slotGod', '_jneSlotGodHook', function(orig) { return function(god, slot) {
                 var M = minigameOf('Temple');
@@ -1883,11 +1892,11 @@
                 }
                 if (self && god.id === self.id) {
                     if (slot === -1 && prev !== -1) {
-                        for (var i in Game.buffs) if (Game.buffs[i] && Game.buffs[i].aura === 1) Game.buffs[i].time = 0;
+                        endGoldenBuffs();
                         M._selfishnessClickCount = 0;
                         Game.recalculateGains = true;
                     } else if (slot !== -1 && prev !== -1 && prev !== slot) {
-                        for (var i in Game.buffs) if (Game.buffs[i] && Game.buffs[i].aura === 1) Game.buffs[i].time = 0;
+                        endGoldenBuffs();
                         M._selfishnessClickCount = 0;
                     } else if (slot !== -1 && prev === -1) {
                         M._selfishnessClickCount = 0;
@@ -2727,6 +2736,8 @@
             var M = farm && farm.onMinigame && farm.minigameLoaded && farm.minigame;
             var el = M && M.plants && l('gardenSeedsUnlocked');
             if (!el) return;
+            // innerHTML reads are costly; vanilla can rewrite the label, so check a few times a second
+            if (Game.drawT % 8) return;
             var total = 0, got = 0;
             for (var key in SEED_UPGRADES) {
                 var p = M.plants[key];
@@ -4507,6 +4518,7 @@
                 Game._lastLumpPredictionState = null;
                 Game.registerHook('logic', function() {
                     if (!Game.Has('Sugar predictor')) return;
+                    if (Game.T % 8) return; // lump state changes slowly
 
                     var state = lumpAuraState();
                     state.lumpT = Game.lumpT;
@@ -4544,31 +4556,31 @@
         var UNFORTUNE_BUILDING_QUIPS = [
             'Idle hands are the devil\'s playthings.',
             'Your grandma is looking for you...',
-            'What you sow, you reap.',
+            'As ye sow, so shall ye reap.',
             'Dig deep enough and something digs back.',
-            'The wheels of the machines turn in the night producing something horrid.',
-            'Grandma always pays her debts.',
+            'The machines turn through the night, producing unspeakable things.',
+            'Grandma always collects her dues.',
             'There are no gods down here in the dark.',
-            'Witchcraft and sorcery won\'t help you anymore.',
-            'What\'s in the box!?',
-            'The ancient dark sciences awaken.',
+            'There is a reason the old magics were forgotten.',
+            'In space, no one can hear you scream.',
+            'The ancient dark sciences have awakened.',
             'Not every door should be opened. Not every door asks.',
-            'The regrets of the past will come rushing back when you least expect them.',
-            'The crushing pressure of the entire universe weighs deeply on you.',
-            'Every light casts a shadow and the shadows are growing.',
+            'The past has not yet finished with you.',
+            'The weight of creation bears down upon you.',
+            'Every light casts a shadow, and the shadows are growing.',
             'The odds were never in your favor.',
-            'Look closer, no my dear closer still.',
-            'Technology gives evil reach across the vastness of cyberspace.',
-            'An idle universe grows teeth and other much worse things.',
+            'Look closer. No, my dear, closer still.',
+            'The machines no longer require your input.',
+            'An idle universe grows teeth and sometimes much worse things.',
             'Think too hard and the thoughts start thinking back.',
-            'There are plenty of you to go around but they all want to be the only one.'
+            'There are plenty of you to go around. They just all want to be the only one.'
         ];
         var UNFORTUNE_PERKS = [
-            ['wrath cookies appear <b>6.66%</b> more often.', 'Wrath is primal, wrath is ancient, embrace it and all that comes with it.'],
-            ['your clicks are <b>6.66%</b> more powerful.', 'Work will set you free.'],
+            ['wrath cookies appear <b>6.66%</b> more often.', 'Blessed are the wrathful, for they shall inherit the ashes.'],
+            ['your clicks are <b>6.66%</b> more powerful.', 'Only in toil shall you find salvation.'],
             ['gain <b>+1% CpS</b> for each vanilla shadow achievement you own.', 'The shadows pay a modest dividend to those who keep them company.'],
             ['reindeer, lanterns, and turkeys appear <b>6.66%</b> more often.', 'The herd moves faster when something is chasing it.'],
-            ['plants mutate <b>3%</b> more often and cost <b>3%</b> less.', 'Something is wrong with the soil, something unspeakable lives down there.']
+            ['plants mutate <b>3%</b> more often and cost <b>3%</b> less.', 'Something is wrong with the soil, something unspeakable is buried here.']
         ];
         var unfortunates = [];
         function unfortName(n) { return 'Unfortunate #' + ('00' + n).slice(-3); }

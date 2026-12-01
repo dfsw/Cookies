@@ -2514,7 +2514,7 @@ DownlineM.init = function(div) {
           }
         }
         slot.classList.toggle('available', i < max && !state);
-        // with 5 or fewer slots the second grid row is empty, so hide it and let the queue move up
+        // with 5 or fewer slots the second grid row is empty
         slot.style.display = (i < 5 || i < max || state) ? '' : 'none';
         if (state) {
           state._chipEl = slot._chip;

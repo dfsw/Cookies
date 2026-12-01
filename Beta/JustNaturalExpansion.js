@@ -132,7 +132,7 @@
         } catch (e) {}
     }
 
-    // Another mod's injected code can make vanilla UpdateMenu throw; that must not abort JNE work
+    // Just crash protecting other people shitty work.
     function refreshVanillaMenu() {
         if (!Game.UpdateMenu) return;
         try {
@@ -212,7 +212,6 @@
         Game.Tiers['jne' + (i + 1)] = { name: name, color: JNE_TIER_COLORS[i], special: 1, unlock: -1, unshackleUpgrade: 'Unshackled ' + name.toLowerCase() };
     });
 
-    // jne2 starts at `base`, +1 tier per 50, capped at jne11 (buildings base 800, kittens 550)
     function jneTierFor(threshold, base) {
         return 'jne' + Math.min(11, Math.max(1, Math.floor((threshold - base) / 50) + 2));
     }
@@ -3167,7 +3166,7 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         }
     }
 
-    // Thanksgiving golden cookie art: the 4x2 coupon sheet is scaled to each build's own cookie size (128px on web, 96px on Steam), so frames are never clipped.
+    // Thanksgiving golden cookie art (128px on web, 96px on Steam)
     function injectGoldenInitFunc() {
         var g = Game.shimmerTypes && Game.shimmerTypes['golden'];
         if (!g || g._jneInitInjected || !g.initFunc) return;
@@ -3843,7 +3842,7 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
                 var hand = !!(spell && GM.spells && spell === GM.spells['hand of fate']);
                 var result = original.call(this, spell, obj);
 
-                // true means cast (win or backfire); false means nothing was cast
+                // true means cast (win/backfire). false means nothing was cast
                 if (result === true) {
                     modTracking.spellCastTimes.push(Game.T);
                     if (hand && Game.Has(SHADOW_DEEP_UPGRADE)) recordShadowDeepHandCast();
@@ -3853,10 +3852,13 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
             };
         }, 'Wrap Grimoire castSpell for Spell Slinger');
 
+        // every wrinkler pop also bumps the total, so plain wrinklers are the total minus the clickler and shiny pops
         var shadowDeepSources = [
             getLifetimeWrathCookies,
             function() { return Game.goldenClicks || 0; },
-            getLifetimeReindeer, getLifetimeTurkeys, getLifetimeLanterns, getLifetimeCookieFish, getLifetimeWrinklers,
+            getLifetimeReindeer, getLifetimeTurkeys, getLifetimeLanterns, getLifetimeCookieFish, getReagentsCollected,
+            function() { return getLifetimeWrinklers() - getLifetimeClicklers() - getLifetimeShinyWrinklers(); },
+            getLifetimeClicklers, getLifetimeShinyWrinklers,
             function() { return Math.max(0, Game.lumpsTotal || 0); }
         ];
         registerHook('logic', function() {
@@ -3879,7 +3881,7 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
                         if (!loading && now > st.last[i]) st.stamped[i] = T;
                         st.last[i] = now;
                     }
-                    var lo = T - 10 * Game.fps, all = !loading;
+                    var lo = T - 11 * Game.fps, all = !loading;
                     for (i = 0; all && i < n; i++) all = st.stamped[i] > lo;
                     if (all) awardShadowDeepAchievement('Bring me everything');
                 }
@@ -3895,8 +3897,6 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
             }
         }, 'Into the shadowy deep');
 
-
-        // Multiplier on vanilla's per-tick regen, and a flat per-tick bonus; both already include accomplishmint x10
         function grimoireRegenTerms(M) {
             var balm = 1;
             if (Game.hasBuff && Game.hasBuff('Balm of Merlin')) balm = 2;
@@ -3907,8 +3907,6 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
             return { mult: mult, flat: flat };
         }
 
-        // Seconds until the meter is full at the rate the regen hook applies. Integrates per tick
-        // (midpoint over 10-tick steps), because the vanilla rate grows with the meter.
         function grimoireRefillSeconds(M) {
             var t = grimoireRegenTerms(M), cap = M.magicM, K = Math.max(cap, 100), m = M.magic, ticks = 0;
             var rate = function(x) { return Math.max(0.002, Math.pow(x / K, 0.5)) * 0.002 * t.mult + t.flat; };
@@ -4205,7 +4203,7 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
             });
         }
 
-        // Conditionally add heavenly-generated cookie/garden upgrades when enabled
+        // Conditionally add heavenly generated cookie/garden upgrades when enabled
         if (modSettings.enableHeavenlyUpgrades) {
             heavenlyBoxUpgradeNames.forEach(addName);
             heavenlyGardenUpgradeNames.forEach(addName);
@@ -4252,6 +4250,9 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         return name === 'Beyond the Leaderboard' || SHADOW_DEEP_NAMES.indexOf(name) !== -1;
     }
     var shadowDeepTrack = { last: null, stamped: [], handCasts: [], chainPops: 0 };
+    function getReagentsCollected() {
+        return (typeof PotionsM !== 'undefined' && PotionsM && PotionsM.reagentsCollected) ? PotionsM.reagentsCollected() : 0;
+    }
     function watchGoldenChainPops() {
         var gold = Game.shimmerTypes && Game.shimmerTypes['golden'];
         if (!gold || !gold.popFunc || gold.popFunc._jneChainWatch) return;
@@ -5855,7 +5856,8 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
             u.unlockCondition = function() { return Game.AchievementsOwned >= u.threshold; };
         });
     }
-    var seasonalReindeerData = '00000';
+    // one bit per non-Christmas season; a save may hold fewer bits, the missing ones read as 0
+    var seasonalReindeerData = '000000';
 
     function getSeasonIndex(season) {
         var seasonMap = {
@@ -5863,7 +5865,8 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
             'fools': 1,
             'easter': 2,
             'halloween': 3,
-            'lunarnewyear': 4
+            'lunarnewyear': 4,
+            'thanksgiving': 5
         };
         return seasonMap[season] !== undefined ? seasonMap[season] : -1;
     }
@@ -5879,29 +5882,38 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
             seasonalData.customIcons[0],
             seasonalData.orders[0],
             function() {
-                return seasonalReindeerData.split('').every(function(char) { return char === '1'; });
+                // all six seasons; a short saved string must not pass early
+                for (var i = 0; i < 6; i++) {
+                    if (seasonalReindeerData.charAt(i) !== '1') return false;
+                }
+                return true;
             }
         );
     }
 
-    // lantern payout, shared with turkeys (zodiac is null outside LNY); floor is the minimum base pay
-    function lanternReward(floor) {
+    // minimum base pay before zodiac and potion multipliers
+    var LANTERN_FLOOR = 168, TURKEY_FLOOR = 25;
+
+    // shared seasonal base pay for lanterns and turkeys: income share, buff scaling, then the floor
+    function gainReward(floor) {
         var val = Game.cookiesPs * 60;
         //good enough for orteil
         if (Game.hasBuff('Elder frenzy')) val *= 0.5;
         if (Game.hasBuff('Frenzy')) val *= 0.75;
-        var moni = Math.max(floor || 168, val);
+        var moni = Math.max(floor, val);
+        // Whisper of Boreas: "Seasonal rewards", so it covers turkeys too
+        var whisper = Game.hasBuff('Whisper of Boreas') || Game.hasBuff('Whisper of Boreas (misbrewed)');
+        if (whisper) moni *= whisper.power;
+        return moni;
+    }
 
+    // lantern-only modifier: the zodiac
+    function lanternMods(moni) {
         var zodiac = Game.JNE.getCurrentLunarZodiac();
         var valMod = 1;
         if (zodiac && zodiac.animal === 'Monkey') valMod = 1.20;
         if (zodiac && zodiac.animal === 'Rooster') valMod = 1.50;
-        moni *= 1 + (valMod - 1) * getZodiacEffectMultiplier(); // Apply seasons god bonus
-
-        // Apply potion effects for lantern gains
-        if (Game.hasBuff('Whisper of Boreas')) moni *= 1.2;
-        if (Game.hasBuff('Whisper of Boreas (misbrewed)')) moni *= 0.5;
-        return moni;
+        return moni * (1 + (valMod - 1) * getZodiacEffectMultiplier()); // Apply seasons god bonus
     }
 
     function createLanternShimmerType() {
@@ -5991,7 +6003,7 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
             },
             popFunc: function(me) {
                 modTracking.lanternsClicked = (modTracking.lanternsClicked || 0) + 1;
-                var moni = lanternReward();
+                var moni = lanternMods(gainReward(LANTERN_FLOOR));
                 Game.Earn(moni);
                 if (typeof PotionsM !== 'undefined' && PotionsM && PotionsM.reagentRoll && PotionsM.reagentRoll('flower_petals', 0.15)) PotionsM._addReagent('flower_petals', 1, 'lantern');
                 var moniStr = loc('%1 cookie', LBeautify(moni));
@@ -6145,6 +6157,39 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         }
         Game.upgradesToRebuild = 1;
         Game.storeToRefresh = 1;
+    }
+
+    // Like vanilla, a window season is decided at load from the date: active while its window is open,
+    // announced on load, and ended on load if its window closed while the game was closed.
+    // A timed season the player bought keeps running (restoreModSeason handles it).
+    function resolveExtraSeasonsOnLoad(ss) {
+        if (!Game.seasons) return;
+        EXTRA_SEASONS.forEach(function(s) {
+            var def = Game.seasons[s.key];
+            if (!def) return;
+            var icon = Game.Upgrades[s.trigger] && Game.Upgrades[s.trigger].icon;
+            var savedNatural = !!ss && ss.season === s.key && !(ss.seasonT > 0);
+            if (s.windowActive()) {
+                Game.baseSeason = s.key;
+                if (!Game.season || (Game.season === s.key && Game.seasonT <= 0)) {
+                    Game.season = s.key;
+                    Game.seasonT = -1;
+                    // the year is picked when the season starts and kept while it runs
+                    if (s.key === 'lunarnewyear' && Game.JNE) Game.JNE.lunarZodiacLocked = (savedNatural && ss.lunarZodiac) || null;
+                    if (s.onStart) s.onStart();
+                    else Game.Notify(def.start + '<div class="line"></div>', '', icon, 4);
+                }
+            } else {
+                if (Game.baseSeason === s.key) Game.baseSeason = '';
+                if ((Game.season === s.key && Game.seasonT <= 0) || savedNatural) {
+                    Game.Notify(def.over, '', def.endIcon || icon, 4);
+                    Game.season = '';
+                    Game.seasonT = 0;
+                }
+            }
+            Game.storeToRefresh = 1;
+            Game.upgradesToRebuild = 1;
+        });
     }
 
     function applySeasonHandlers(s) {
@@ -6334,7 +6379,7 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
                 modTracking.turkeysCaught = (modTracking.turkeysCaught || 0) + 1;
                 var dinner = Game.Achievements['Dinner first'];
                 if (dinner && !dinner.won && Game.hasBuff('Cookie storm')) Game.Win('Dinner first');
-                var moni = lanternReward(7), moniStr = loc('%1 cookie', LBeautify(moni));
+                var moni = gainReward(TURKEY_FLOOR), moniStr = loc('%1 cookie', LBeautify(moni));
                 Game.Earn(moni);
                 Game.Notify('You caught a turkey!', 'The turkey gives you ' + moniStr + '.', JNE.icon(18, 16, 'custom'), 6);
                 Game.Popup('<div style="font-size:80%;">+' + moniStr + '</div>', Game.mouseX, Game.mouseY);
@@ -7837,7 +7882,9 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         // Restore mod season state now that the season definition is registered
         try {
             var _ss = modSaveData && modSaveData.seasonState;
-            if (restoreModSeason(_ss) && Game.shimmerTypes && Game.shimmerTypes['lantern']) {
+            var restoredSeason = restoreModSeason(_ss);
+            resolveExtraSeasonsOnLoad(_ss);
+            if ((restoredSeason || Game.season === 'lunarnewyear') && Game.shimmerTypes && Game.shimmerTypes['lantern']) {
                 Game.shimmerTypes['lantern'].reset();
             }
             settleSeasonTriggers();
@@ -8775,7 +8822,7 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
                         turkeysCaught: lifetimeData.turkeysCaught || 0,
                         zodiacVisited: lifetimeData.zodiacVisited || '000000000000',
                         lastGardenSacrificeTime: lifetimeData.lastGardenSacrificeTime || 0,
-                        seasonalReindeerData: seasonalReindeerData || '00000'
+                        seasonalReindeerData: seasonalReindeerData || '000000'
                     };
                 }
 
@@ -9154,7 +9201,7 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
                         // New format: use the saved bit string directly
                         seasonalReindeerData = modData.lifetime.seasonalReindeerData;
                         // Pad with zeros on the right if string is shorter than expected (for future season additions)
-                        while (seasonalReindeerData.length < 5) {
+                        while (seasonalReindeerData.length < 6) {
                             seasonalReindeerData += '0';
                         }
                         debugLog('mod.saveSystem.load: restored seasonalReindeerData from save:', seasonalReindeerData);
@@ -9470,11 +9517,11 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
             [17, 5] // Custom icon
         );
 
-        createAchievement('Bring me everything', 'Collect a wrath cookie, golden cookie, reindeer, turkey, lantern, fish, burst a wrinkler, and gain a sugar lump all within 10 seconds.', JNE.icon(34, 3, 'main'), 400000.3, null);
+        createAchievement('Bring me everything', 'Collect a wrath cookie, golden cookie, reindeer, turkey, lantern, cookie fish, reagent, burst a wrinkler, clickler, and shiny wrinkler, as well as gain a sugar lump, all within 11 seconds.', JNE.icon(34, 3, 'main'), 400000.3, null);
         createAchievement('It goes on and on my friend', 'Get a cookie chain to last 66 cookies.', JNE.icon(8, 0, 'main'), 400000.4, null);
         createAchievement('Are we there yet?', 'Release the fractal engine minigame with 5 boredom active.', JNE.icon(29, 1, 'main'), 400000.5, null);
         createAchievement('Clone Clone Authentic Clone', 'Solve the hardest tier Clone Escape puzzle with no hints and no errors within 3 minutes.', JNE.icon(4, 17, 'custom'), 400000.6, null);
-        createAchievement('Nonuple casting', 'Cast Force the Hand of Fate <b>nine times</b> within <b>15 seconds</b>. Success or backfire does not matter', JNE.icon(18, 17, 'custom'), 400000.7, null);
+        createAchievement('Nonuple casting', 'Cast Force the Hand of Fate <b>nine times</b> within <b>15 seconds</b>. Success or backfire does not matter.', JNE.icon(18, 17, 'custom'), 400000.7, null);
         createAchievement('Golden worms', 'Have 14 shiny wrinklers at once.', JNE.icon(19, 27, 'custom'), 400000.8, null);
 
         // Heavenly-driven achievements: owned-state checks against Game.Upgrades (heavenly ones carry _heavenlyUpgrade).

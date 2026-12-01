@@ -3238,6 +3238,12 @@ window.JNEData = {
     ],
     vanillaShadowAchievements: ['Speed baking I', 'Speed baking II', 'Speed baking III', 'Just plain lucky', 'God complex', 'Third-party', 'Endless cycle', 'Last Chance to See', 'All-natural cane sugar', 'Four-leaf cookie', 'So much to do so much to see', 'When the cookies ascend just right', 'Gaseous assets', 'Seven horseshoes', 'In her likeness', 'True Neverclick'],
     achievementFlavorText: {
+        "Bring me everything": "Just like one of those annoying RPG quest.",
+        "It goes on and on my friend": "This is the chain that doesn't end<br>Yes, it goes on and on, my friend<br>Some people started clicking it not knowing what it was,<br>And they'll continue clicking it forever just because…",
+        "Are we there yet?": "We are going to keep asking every 6 seconds until we are.",
+        "Clone Clone Authentic Clone": "The world's most stress game of duck duck goose.",
+        "Nonuple casting": "One spell, two spells, three spells ahhh.",
+        "Golden worms": "Good thing these are easier to find now than they were in vanilla right?",
         "Council of Me": "All in favor? Aye, aye, aye. Motion passes unanimously...again.",
         "I, Legion": "We are many; bring plates. HR insists you can't unionize with yourself.",
         "Galaxy brain, local oven": "Big ideas, small kitchen. The cosmos smells like sugar.",
