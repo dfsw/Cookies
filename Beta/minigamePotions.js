@@ -810,7 +810,7 @@ var REAGENTS = [
         name: "Flower Petals",
         icon: [4, 13, 'garden'],
         flavor: "Pressed petals from the garden's most benevolent blooms.",
-        gather: "Found by harvesting mature Shimmerlily, Nursetulip, Chimrose, Everdaisy, or any clover variant in the Garden, or by finding lanterns in Lunar New Year.",
+        gather: "Found by harvesting mature Shimmerlily, Nursetulip, Chimrose, Everdaisy, or clovers in the Garden, or by finding lanterns in Lunar New Year.",
         dropChance: 0.07,
     },
     {

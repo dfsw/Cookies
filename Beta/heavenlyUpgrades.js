@@ -749,8 +749,9 @@
             }
 
             if (Game.buffTypesByName && !Game.buffTypesByName['jam filling']) {
-                new Game.buffType('jam filling', function(time, pow) {
-                    return { name: 'Jam filling', desc: 'Cookie production x' + pow + ' for ' + Game.sayTime(time * Game.fps, -1) + '!', icon: JNE.icon(17, 18, 'custom'), multCpS: pow, time: time * Game.fps };
+                // always x66: ignores the power argument so saves written before power was stored correctly still reload at 66x
+                new Game.buffType('jam filling', function(time) {
+                    return { name: 'Jam filling', desc: 'Cookie production x66 for ' + Game.sayTime(time * Game.fps, -1) + '!', icon: JNE.icon(17, 18, 'custom'), multCpS: 66, time: time * Game.fps };
                 });
             }
 
@@ -6588,7 +6589,8 @@
                     var buff = Game.buffs[i];
                     if (buff && buff.type && buff.type.name && customBuffTypes.indexOf(buff.type.name) !== -1) {
                         var timeRemaining = buff.time ? (buff.time / Game.fps) : 0;
-                        var power = buff.power || 1;
+                        // vanilla gainBuff keeps its power argument as arg1
+                        var power = buff.arg1 || buff.power || 1;
                         saveData.buffs.push({
                             type: buff.type.name,
                             time: timeRemaining,
