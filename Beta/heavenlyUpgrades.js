@@ -679,10 +679,7 @@
                         Game.Unlock('Cookie image selector');
                     }
 
-                    Game.storeToRefresh = 1;
-                    Game.upgradesToRebuild = 1;
-                    if (Game.RebuildUpgrades) { Game.RebuildUpgrades(); }
-                    if (Game.RefreshStore) { Game.RefreshStore(); }
+                    Game.JNE.refreshStore();
                 }, 0);
             }, 'JNE ascension state reincarnate');
         }
@@ -3380,14 +3377,14 @@
                     if (neighsM['ichorpuff'] >= 1 && neighsM['doughshroom'] >= 1) muts.push(['magicMushroom', 0.003]);
                 }
 
-                if (gpocHas('Unfortunate #665')) muts.forEach(function(m) { m[1] *= 1.03; });
+                if (gpocHas('Unfortunate #665')) muts.forEach(function(m) { m[1] *= 1.0666; });
 
                 return muts;
             }; });
 
             hookOnce(M, 'getCost', '_jneGardenCost', function(orig) { return function(me) {
                 var cost = orig.call(this, me);
-                return gpocHas('Unfortunate #665') ? cost * 0.97 : cost;
+                return gpocHas('Unfortunate #665') ? cost * 0.9334 : cost;
             }; });
 
             hookOnce(M, 'computeEffs', '_jneNewPlantEffs', function(orig) { return function() {
@@ -4052,6 +4049,24 @@
             };
         }
 
+        function spendSugarTrade(button, price, apply) {
+            var go = function() {
+                if (Game.lumps < price || button.bought) return;
+                Game.lumps -= price;
+                apply();
+                new Game.shimmer('golden');
+                Game.Notify('Sugar trade', 'Summoned a golden cookie.', [21, 17]);
+                Game.JNE.refreshStore();
+            };
+            if (!Game.prefs || !Game.prefs.askLumps) return go();
+            button._sugarTradeGo = go;
+            Game.Prompt('<id SugarTradePrompt><h3>Activate the sugar trade?</h3><div class="block">' +
+                'Spend ' + price + ' sugar lump' + (price !== 1 ? 's' : '') + ' to summon a golden cookie.</div>', [
+                ['Activate', 'Game.ClosePrompt();Game.Upgrades["Sugar trade"]._sugarTradeGo();'],
+                'Cancel'
+            ]);
+        }
+
         function setupSugarForSugarTrading() {
             if (!Game.Has('Sugar for sugar trading') || Game.Upgrades['Sugar trade']) return;
 
@@ -4070,13 +4085,8 @@
                 return '<div style="text-align:center;"><b>Already used this ascension</b></div>';
             };
             button.clickFunction = function() {
-                if (this.bought === 1) return;
-                if (Game.lumps < 1) return;
-                Game.Prompt('<id SugarTradePrompt><h3>Activate the sugar trade?</h3><div class="block">' +
-                    'Spend 1 sugar lump to summon a golden cookie.</div>', [
-                    ['Activate', 'Game.ClosePrompt();if(Game.lumps>=1){Game.lumps-=1;Game.Upgrades["Sugar trade"].buy(1);Game.Upgrades["Sugar trade"].bought=1;new Game.shimmer("golden");Game.Notify("Sugar trade","Summoned a golden cookie.",[21,17]);Game.storeToRefresh=1;Game.upgradesToRebuild=1;if(Game.RefreshStore)Game.RefreshStore();if(Game.RebuildUpgrades)Game.RebuildUpgrades();}'],
-                    'Cancel'
-                ]);
+                if (button.bought === 1 || Game.lumps < 1) return;
+                spendSugarTrade(button, 1, function() { button.buy(1); button.bought = 1; });
             };
         };
 
@@ -4116,15 +4126,12 @@
 
             button.clickFunction = function() {
                 var price = Game.sugarTradePrice || 1;
-                if (Game.lumps < price || this.bought) return;
+                if (Game.lumps < price || button.bought) return;
                 if (Date.now() - (Game.sugarTradeLastUse || 0) < cooldown) return;
-
-                var priceText = price + ' sugar lump' + (price !== 1 ? 's' : '');
-                Game.Prompt('<id SugarTradePrompt><h3>Activate the sugar trade?</h3><div class="block">' +
-                    'Spend ' + priceText + ' to summon a golden cookie.</div>', [
-                    ['Activate', 'Game.ClosePrompt();if(Game.lumps>=' + price + '){Game.lumps-=' + price + ';Game.sugarTradeLastUse=Date.now();Game.sugarTradePrice=' + (price + 1) + ';new Game.shimmer("golden");Game.Notify("Sugar trade","Summoned a golden cookie.",[21,17]);Game.storeToRefresh=1;Game.upgradesToRebuild=1;}'],
-                    'Cancel'
-                ]);
+                spendSugarTrade(button, price, function() {
+                    Game.sugarTradeLastUse = Date.now();
+                    Game.sugarTradePrice = price + 1;
+                });
             };
 
             button.displayFuncWhenOwned = function() {
@@ -4615,7 +4622,7 @@
             ['your clicks are <b>6.66%</b> more powerful.', 'Only in toil shall you find salvation.'],
             ['gain <b>+1% CpS</b> for each vanilla shadow achievement you own.', 'The shadows pay a modest dividend to those who keep them company.'],
             ['reindeer, lanterns, and turkeys appear <b>6.66%</b> more often.', 'The herd moves faster when something is chasing it.'],
-            ['plants mutate <b>3%</b> more often and cost <b>3%</b> less.', 'Something is wrong with the soil, something unspeakable is buried here.']
+            ['plants mutate <b>6.66%</b> more often and cost <b>6.66%</b> less.', 'Something is wrong with the soil, something unspeakable is buried here.']
         ];
         var unfortunates = [];
         function unfortName(n) { return 'Unfortunate #' + ('00' + n).slice(-3); }

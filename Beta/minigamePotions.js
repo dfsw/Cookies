@@ -31,7 +31,7 @@ var POTIONS = [
     {
         id: 'arcana_of_the_finger',
         name: "Arcana of the Finger",
-        icon: [9, 36, 'main'],
+        icon: [0, 29, 'custom'],
         desc: "The finger must flow.",
         effect: "Cursors are 20% more effective for the next 15 minutes.",
         brewTime: 60*45,
@@ -98,7 +98,7 @@ var POTIONS = [
     {
         id: 'distillate_of_kala',
         name: "Distillate of Kala",
-        icon: [6, 7, 'main'],
+        icon: [4, 29, 'custom'],
         desc: "Time stretches pleasantly in its presence, but it smells like wet dog.",
         effect: "Golden cookie effects last 15% longer for 15 minutes.",
         brewTime: 60*60*1.5,
@@ -163,7 +163,7 @@ var POTIONS = [
     {
         id: 'ambrosia_of_the_leech',
         name: "Ambrosia of the Leech",
-        icon: [9, 29, 'main'],
+        icon: [1, 29, 'custom'],
         desc: "Before consuming ask your doctor if parasites are right for you.",
         effect: "Wrinkler consumption increased by 20% for 15 minutes.",
         brewTime: 60*30,
@@ -296,7 +296,7 @@ var POTIONS = [
         effect: "Milk is 2% more powerful for 15 minutes.",
         brewTime: 60*60 * 3,
         duration: 900,
-        misbrew: "Milk is 15% weaker for an hour.",
+        misbrew: "Milk is 10% weaker for an hour.",
         reagents: { pure_cane_sugar: 1, flower_petals: 1, cats_whiskers: 1 },
     },
     {
@@ -368,7 +368,7 @@ var POTIONS = [
         name: "Spirit of Protection",
         icon: [3, 26, 'custom'],
         desc: "A shimmering guardian in liquid form, tastes like electricity though, you know what I mean, like stinging pennies.",
-        effect: "The shimmering veil's reinforced membrane has a 95% chance to not shatter for the next 30 seconds.",
+        effect: "The shimmering veil's reinforced membrane has a 97% chance to not shatter for the next 30 seconds.",
         brewTime: 60*20,
         duration: 30,
         misbrew: "The shimmering veil shatters instantly.",
@@ -398,7 +398,7 @@ var POTIONS = [
     {
         id: 'serum_of_progress',
         name: "Serum of Progress",
-        icon: [9, 27, 'main'],
+        icon: [3, 29, 'custom'],
         desc: "For when the wheels of progress need greasing, apply liberally and directly to the forehead.",
         effect: "Upgrades are 5% cheaper for 3 minutes.",
         brewTime: 60*30,
@@ -409,7 +409,7 @@ var POTIONS = [
     {
         id: 'concoction_of_the_mason',
         name: "Concoction of the Mason",
-        icon: [9, 26, 'main'],
+        icon: [2, 29, 'custom'],
         desc: "Smells of concrete and ambition.",
         effect: "Buildings are 5% cheaper for 3 minutes.",
         brewTime: 60*15,
@@ -1115,7 +1115,7 @@ function updatePotionEffects() {
     );
     def('vitae_of_the_mother',
         function(p) { Game.killBuff('Vitae of the Mother (misbrewed)'); Game.gainBuff('Vitae of the Mother', 900, 1.02); Game.Notify(p.name + ' consumed', 'Milk is 2% more powerful for 15 minutes.', getIconArray(p), 6); },
-        function(p) { Game.killBuff('Vitae of the Mother'); Game.gainBuff('Vitae of the Mother (misbrewed)', 3600, 0.85); Game.Notify(p.name + ' misbrewed', 'Milk is 15% weaker for an hour.', getIconArray(p), 6); }
+        function(p) { Game.killBuff('Vitae of the Mother'); Game.gainBuff('Vitae of the Mother (misbrewed)', 3600, 0.9); Game.Notify(p.name + ' misbrewed', 'Milk is 10% weaker for an hour.', getIconArray(p), 6); }
     );
     def('infusion_of_chance',
         function(p) { Game.killBuff('Infusion of Chance (misbrewed)'); Game.gainBuff('Infusion of Chance', 3600, 1.3); Game.Notify(p.name + ' consumed', 'Random drops are 30% more common for an hour.', getIconArray(p), 6); },
@@ -1215,8 +1215,8 @@ function updatePotionEffects() {
     );
     def('spirit_of_protection',
         function(p) {
-            Game.gainBuff('Spirit of Protection', 30, 0.95);
-            Game.Notify(p.name + ' consumed', 'The shimmering veil has a 95% chance to not shatter for the next 30 seconds.', getIconArray(p), 6);
+            Game.gainBuff('Spirit of Protection', 30, 0.97);
+            Game.Notify(p.name + ' consumed', 'The shimmering veil has a 97% chance to not shatter for the next 30 seconds.', getIconArray(p), 6);
         },
         function(p) {
             Game.killBuff('Spirit of Protection');
@@ -2568,7 +2568,7 @@ PotionsM.launch = function() {
     if (Game.getVeilDefense && !Game.getVeilDefense._spiritOfProtectionInjected) {
         var funcStr = Game.getVeilDefense.toString();
 
-        var injection = "if(Game.hasBuff('Spirit of Protection'))return 0.95;";
+        var injection = "if(Game.hasBuff('Spirit of Protection'))return 0.97;";
         var returnPattern = "return n;";
 
         if (funcStr.indexOf("Game.hasBuff('Spirit of Protection')") !== -1) {

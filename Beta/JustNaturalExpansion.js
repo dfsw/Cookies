@@ -142,6 +142,15 @@
         }
     }
 
+    // Flags the store, upgrade grid and gains, then redraws the store and grid now.
+    function refreshStore() {
+        Game.storeToRefresh = 1;
+        Game.upgradesToRebuild = 1;
+        Game.recalculateGains = 1;
+        if (Game.RefreshStore) Game.RefreshStore();
+        if (Game.RebuildUpgrades) Game.RebuildUpgrades();
+    }
+
     // Modular lifetime variable capture system
     var sessionBaselines = {
         wrinklersPopped: 0,
@@ -188,6 +197,7 @@
     // Sprite sheet is already loaded (see top of file) by the time initializeMod() runs.
     if (!Game.JNE) Game.JNE = {};
     Game.JNE.beta = BETA_MODE;
+    Game.JNE.refreshStore = refreshStore;
     Game.JNE.icon = function(x, y, sheetName) {
         // Handle both calling conventions
         if (typeof x === 'object' && x !== null) {
@@ -1110,10 +1120,7 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         if (Game.recalculateGains) { Game.recalculateGains = 1; }
 
         // Force immediate store refresh
-        Game.storeToRefresh = 1;
-        Game.upgradesToRebuild = 1;
-        if (Game.RefreshStore) { Game.RefreshStore(); }
-        if (Game.RebuildUpgrades) { Game.RebuildUpgrades(); }
+        refreshStore();
         refreshVanillaMenu();
 
         checkAndMarkBeyondTheLeaderboard();
@@ -1489,10 +1496,7 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
                         Game.recalculateGains = 1;
                     }
 
-                    Game.storeToRefresh = 1;
-                    Game.upgradesToRebuild = 1;
-                    if (Game.RefreshStore) { Game.RefreshStore(); }
-                    if (Game.RebuildUpgrades) { Game.RebuildUpgrades(); }
+                    refreshStore();
                     refreshVanillaMenu();
 
                 };
@@ -1592,10 +1596,7 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
                     Game.recalculateGains = 1;
                 }
 
-                Game.storeToRefresh = 1;
-                Game.upgradesToRebuild = 1;
-                if (Game.RefreshStore) { Game.RefreshStore(); }
-                if (Game.RebuildUpgrades) { Game.RebuildUpgrades(); }
+                refreshStore();
                 refreshVanillaMenu();
 
                 // Force immediate synchronous save before showing prompt
