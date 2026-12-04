@@ -4625,8 +4625,10 @@
             ['plants mutate <b>6.66%</b> more often and cost <b>6.66%</b> less.', 'Something is wrong with the soil, something unspeakable is buried here.']
         ];
         var unfortunates = [];
+        var pendingUnfortunateUnlocks = [];
         function unfortName(n) { return 'Unfortunate #' + ('00' + n).slice(-3); }
         function createUnfortunates() {
+            if (!Game.Has('Unfortunate cookies')) return;
             var tier = 1e48;
             unfortunates = UNFORTUNE_BUILDING_QUIPS.map(function(q, i) { return [i + 1, q, Game.ObjectsById[i]]; })
                 .concat(UNFORTUNE_PERKS.map(function(p, i) { return [661 + i, p[1], null, p[0]]; }))
@@ -4642,12 +4644,18 @@
                     up.order = 19100.651 + i * 0.001;
                     return up;
                 });
+            pendingUnfortunateUnlocks = pendingUnfortunateUnlocks.filter(function(n) {
+                if (!Game.Upgrades[n]) return true;
+                Game.Unlock(n);
+                return false;
+            });
         }
 
         // Only a natural ticker rollover has TickerAge <= 0, so clicking the news can't force one. AddToLog runs right after the line is picked.
         function setupUnfortunateCookies() {
             if (Game._jneUnfortunateHooked) return;
             Game._jneUnfortunateHooked = true;
+            createUnfortunates();
             var natural, picked;
             addCss('.unfortunate{color:#d84848;cursor:pointer}.unfortunate:hover{color:#e85a5a;text-shadow:0px 0px 4px #d84848 !important}');
 
@@ -5312,7 +5320,10 @@
         }
 
         function unlockUnfortunates(saveData) {
-            currentRunNames(saveData, saveData.unfortunate || []).forEach(function(n) { Game.Unlock(n); });
+            currentRunNames(saveData, saveData.unfortunate || []).forEach(function(n) {
+                if (Game.Upgrades[n]) Game.Unlock(n);
+                else if (pendingUnfortunateUnlocks.indexOf(n) === -1) pendingUnfortunateUnlocks.push(n);
+            });
         }
 
         // Box contents only last one run, so a save from an earlier run must not restore them.
@@ -6651,7 +6662,7 @@
                     if (!Game.Upgrades[n] && saveData.boughtUpgrades.indexOf(n) === -1) saveData.boughtUpgrades.push(n);
                 });
                 if (Game.JNE._huRevoked) saveData.revokedBackup = Game.JNE._huRevoked;
-                saveData.unfortunate = unfortunates.filter(function(u) { return u.unlocked; }).map(function(u) { return u.name; });
+                saveData.unfortunate = unfortunates.filter(function(u) { return u.unlocked; }).map(function(u) { return u.name; }).concat(pendingUnfortunateUnlocks);
 
                 collectPantheon(saveData);
                 collectGarden(saveData);

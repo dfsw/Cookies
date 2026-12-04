@@ -4456,13 +4456,8 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
 
         var ach = new Game.Achievement(name, finalDesc, finalIcon);
 
-        // init vanilla properties
-        ach.id = Game.AchievementsN;
-        ach.name = name;
-        ach.dname = name;
+        // the constructor sets id, name, dname, desc, baseDesc, icon and registers the achievement
         ach.shortName = name; // Required for Game.Win notification
-        ach.desc = finalDesc;
-        ach.baseDesc = finalDesc;
         ach.ddesc = finalDesc;
 
         if (isAlwaysShadowAchievement(name)) {
@@ -4494,9 +4489,6 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
             }
         }
         ach.hide = 0;
-
-        ach.name = name;
-        ach.icon = finalIcon;
         ach.vanilla = false; // Mark as non-vanilla achievement
 
         // Add source text with mod icon and name
@@ -4509,12 +4501,6 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         if (requirement) {
             ach.requirement = requirement;
         }
-
-        // Register with game systems
-        Game.AchievementsById[Game.AchievementsN] = ach;
-        Game.Achievements[name] = ach; // Also register by name for Game.Win to work
-        ach.id = Game.AchievementsN;
-        Game.AchievementsN++;
 
         // If this achievement was restored from save, protect it from vanilla resets
         if (ach._restoredFromSave && ach.won === 1) {
@@ -9365,7 +9351,8 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         for (var type in achievementData.other) {
             var data = achievementData.other[type];
 
-            if (!data.orders) continue;
+            // seasonalReindeer is created by createSeasonalReindeerAchievements below
+            if (!data.orders || type === 'seasonalReindeer') continue;
             for (var i = 0; i < data.names.length; i++) {
                     var actualRequirementType = (type === 'completionism') ? data.thresholds[i] : type;
                     var requirement = createRequirementFunction(actualRequirementType, data.thresholds[i]);
