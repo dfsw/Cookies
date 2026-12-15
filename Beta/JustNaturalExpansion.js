@@ -5,9 +5,9 @@
     'use strict';
 
     var modName = 'Just Natural Expansion';
-    var modVersion = '0.9.0';
+    var modVersion = '0.9.2';
     var debugMode = false;
-  var BETA_MODE = true;
+    var BETA_MODE = true;
 
     // Load the custom sprite sheet  (github then jsdelivr)
     var CUSTOM_SHEET_PRIMARY_URL = BETA_MODE
@@ -142,7 +142,6 @@
         }
     }
 
-    // Flags the store, upgrade grid and gains, then redraws the store and grid now.
     function refreshStore() {
         Game.storeToRefresh = 1;
         Game.upgradesToRebuild = 1;
@@ -238,7 +237,6 @@ var achievementsCreated = false; // Track if achievements have been created to p
 var modSaveData = null; // Store save data for initialization
 var loadFailedSave = null; // the mod save string a load choked on save() hands it back untouched until a clean load
 var modLoadInvoked = false; // Track whether load() has run this session
-var pendingAchievementAwards = []; // Queue for achievements to award once initialization completes
 var modUnlockStateCache = Object.create(null);
 var toggleLock = false; // Prevent rapid toggle operations
 var pendingSaveTimer = null; // Throttle saves
@@ -452,12 +450,12 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         cookieAgeProgress: 0, // puzzle progress
         enableHeavenlyUpgrades: false,
         enableExtraSeasons: false,
-        hasUsedModOutsideShadowMode: false,
         hasMadeInitialChoice: false, // Track if user has made their initial leaderboard choice
         permanentSlotBackup: {},
         cpsDisplayUnit: 'seconds', // 'seconds', 'minutes', 'hours', or 'days'
         enableExtraStatItems: false, // Show extra stat tracking items
-        megaClickPopups: true // Show the Mega Click Bonus popup
+        megaClickPopups: true, // Show the Mega Click Bonus popup
+        clonesHighContrast: false // Clone Escape hover highlight in a color-blind friendly orange
     };
 
     // Expose globally
@@ -938,37 +936,6 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         }
     }
 
-    function queueAchievementAward(achievementName) {
-        if ((Game.JNE && Game.JNE.isLoadingFromSave) || Game.ascensionMode == ACCOMPLISHMINT_ID || (modSaveData && modSaveData.challengeMode === ACCOMPLISHMINT_ID)) return;
-        if (!Game.Achievements || !Game.Achievements[achievementName]) {
-            return;
-        }
-        if (Game.Achievements[achievementName].won) {
-            return;
-        }
-        if (pendingAchievementAwards.indexOf(achievementName) === -1) {
-            pendingAchievementAwards.push(achievementName);
-        }
-    }
-
-    function flushPendingAchievementAwards() {
-        if (!modInitialized || !pendingAchievementAwards.length) {
-            return;
-        }
-        const awardsToProcess = pendingAchievementAwards.slice();
-        pendingAchievementAwards.length = 0;
-        setTimeout(function() {
-            if (Game.ClosePrompt) {
-                Game.ClosePrompt();
-            }
-            awardsToProcess.forEach(function(name, index) {
-                setTimeout(function() {
-                    Game.Win(name);
-                }, index * 100);
-            });
-        }, 0);
-    }
-
     window.applyShadowAchievementChange = function(enabled) {
 
         try {
@@ -985,8 +952,6 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
 
         // shadow achievements setting
         if (!enabled) {
-            modSettings.hasUsedModOutsideShadowMode = true;
-
             if (Game.ascensionMode != ACCOMPLISHMINT_ID && !(modSaveData && modSaveData.challengeMode === ACCOMPLISHMINT_ID) && Game.Achievements['Beyond the Leaderboard'] && !Game.Achievements['Beyond the Leaderboard'].won) {
                 Game.Win('Beyond the Leaderboard');
             }
@@ -1119,7 +1084,6 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         if (Game.CalculateGains) { Game.CalculateGains(); }
         if (Game.recalculateGains) { Game.recalculateGains = 1; }
 
-        // Force immediate store refresh
         refreshStore();
         refreshVanillaMenu();
 
@@ -1841,6 +1805,23 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         }
     };
 
+    window.applyClonesHighContrast = function() {
+        var root = document.documentElement;
+        if (root) root.classList.toggle('jne-clones-hc', !!modSettings.clonesHighContrast);
+    };
+
+    window.JNE.toggleClonesHighContrast = function() {
+        modSettings.clonesHighContrast = !modSettings.clonesHighContrast;
+        window.applyClonesHighContrast();
+
+        var hcButton = document.getElementById('toggle-clones-high-contrast');
+        if (hcButton) {
+            var hcOn = !!modSettings.clonesHighContrast;
+            hcButton.innerHTML = 'High contrast highlights: <b>' + (hcOn ? 'ON' : 'OFF') + '</b>';
+            hcButton.className = 'smallFancyButton prefButton option' + (hcOn ? '' : ' off');
+        }
+    };
+
     // Combined menu injection function
     function injectMenus() {
         if (!Game._jneOriginalUpdateMenuJNE) Game._jneOriginalUpdateMenuJNE = Game.UpdateMenu;
@@ -2074,6 +2055,18 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
                                 let megaAnchor = menuContainer.querySelector('#toggle-cps-display-unit');
                                 megaAnchor = megaAnchor ? megaAnchor.closest('.listing') : insertAfter;
                                 megaAnchor.parentNode.insertBefore(megaPopupListing, megaAnchor.nextSibling);
+                            }
+
+                            // only once Clone Escape's building is owned
+                            let megaRow = menuContainer.querySelector('#toggle-mega-click-popups');
+                            let cloneYou = Game.Objects && Game.Objects['You'];
+                            if (megaRow && cloneYou && cloneYou.level > 0 && !menuContainer.querySelector('#toggle-clones-high-contrast')) {
+                                let hcListing = document.createElement('div');
+                                hcListing.className = 'listing';
+                                let hcOn = !!modSettings.clonesHighContrast;
+                                hcListing.innerHTML = '<a class="smallFancyButton prefButton option' + (hcOn ? '' : ' off') + '" id="toggle-clones-high-contrast" ' + Game.clickStr + '="window.JNE.toggleClonesHighContrast(); PlaySound(\'snd/tick.mp3\');">High contrast highlights: <b>' + (hcOn ? 'ON' : 'OFF') + '</b></a><label>(Clone Escape hover highlights use a color-blind friendly orange)</label>';
+                                let megaRowListing = megaRow.closest('.listing');
+                                megaRowListing.parentNode.insertBefore(hcListing, megaRowListing.nextSibling);
                             }
                         }
                     }
@@ -3198,8 +3191,9 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
 
             // === JNE CORE MODIFICATIONS ===
 
+            // only magic-summoned golden cookies (potions, grimoire) carry _jneMagic; natural and predictor-forced ones do not
             var sweetSorcery = "//JNE_CORE\n" +
-                                "if(Game.Achievements['Sweet Sorcery']&&!Game.Achievements['Sweet Sorcery'].won){Game.Win('Sweet Sorcery');}\n" +
+                                "if(me._jneMagic&&!me._predictionMode&&Game.Achievements['Sweet Sorcery']&&!Game.Achievements['Sweet Sorcery'].won){Game.Win('Sweet Sorcery');}\n" +
                                 "//JNE_CORE_END\n";
 
             var effectDurMod = "//JNE_CORE\n" +
@@ -3836,10 +3830,14 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
             var original = GM.castSpell; // closure, not a shared property, so other wrappers can't loop back
             GM.castSpell = function(spell, obj) {
                 var hand = !!(spell && GM.spells && spell === GM.spells['hand of fate']);
+                var shimmersBefore = Game.shimmers.length;
                 var result = original.call(this, spell, obj);
 
                 // true means cast (win/backfire). false means nothing was cast
                 if (result === true) {
+                    for (var si = shimmersBefore; si < Game.shimmers.length; si++) {
+                        if (Game.shimmers[si].type === 'golden') Game.shimmers[si]._jneMagic = true;
+                    }
                     modTracking.spellCastTimes.push(Game.T);
                     if (hand && Game.Has(SHADOW_DEEP_UPGRADE)) recordShadowDeepHandCast();
                 }
@@ -4016,6 +4014,7 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         // Golden cookie effect modification + wrath/achievement tracking
         injectGoldenPopFunc();
         watchGoldenChainPops();
+        watchReindeerPops();
         injectGoldenInitFunc();
 
         if (Game.Upgrades && Game.Upgrades['Elder Covenant']) {
@@ -4246,24 +4245,58 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
     function isAlwaysShadowAchievement(name) {
         return name === 'Beyond the Leaderboard' || SHADOW_DEEP_NAMES.indexOf(name) !== -1;
     }
-    var shadowDeepTrack = { last: null, stamped: [], handCasts: [], chainPops: 0 };
+    var shadowDeepTrack = { last: null, stamped: [], handCasts: [], chainPops: 0, pops: { golden: 0, wrath: 0, reindeer: 0 } };
+    // Vanilla counters only count the spawn lead, but potion, spell, reward and sugar trade shimmers are not leads
+    function countShadowDeepPop(me, kind) {
+        if (!me || me._predictionMode) return;
+        var pops = shadowDeepTrack.pops;
+        if (kind === 'reindeer') { pops.reindeer++; return; }
+        if (me.force === 'cookie storm drop' || (me.forceObj && me.forceObj.type === 'cookie storm drop')) return;
+        pops.golden++;
+        if (me.wrath) pops.wrath++;
+    }
+    // Wrappers must survive a toString() + global eval (Frozen Cookies and heavenly predictor do this),
+    // so they only reach window globals, never closure variables.
+    function watchReindeerPops() {
+        var rd = Game.shimmerTypes && Game.shimmerTypes['reindeer'];
+        if (!rd || !rd.popFunc || rd.popFunc._jneSdWatch) return;
+        var inner = rd.popFunc;
+        window.JNE_sdInner = window.JNE_sdInner || {};
+        if (!window.JNE_sdInner.reindeer) window.JNE_sdInner.reindeer = inner; // first install only: a later copy would loop
+        window.JNE_sdCountPop = countShadowDeepPop;
+        var watched = function(me) {
+            var result = window.JNE_sdInner.reindeer.apply(this, arguments);
+            window.JNE_sdCountPop(me, 'reindeer');
+            return result;
+        };
+        watched._jneSdWatch = true;
+        watched._inner = inner;
+        rd.popFunc = watched;
+    }
     function getReagentsCollected() {
         return (typeof PotionsM !== 'undefined' && PotionsM && PotionsM.reagentsCollected) ? PotionsM.reagentsCollected() : 0;
+    }
+    function goldenChainStep(self, me, args) {
+        var st = shadowDeepTrack, chainBefore = self.chain;
+        var result = window.JNE_sdInner.golden.apply(self, args);
+        countShadowDeepPop(me, 'golden');
+        if (!Game.Has(SHADOW_DEEP_UPGRADE)) { st.chainPops = 0; return result; }
+        if (self.last === 'chain cookie') {
+            st.chainPops = chainBefore === 0 ? 1 : st.chainPops + 1;
+            if (st.chainPops >= 66) awardShadowDeepAchievement('It goes on and on my friend');
+        }
+        return result;
     }
     function watchGoldenChainPops() {
         var gold = Game.shimmerTypes && Game.shimmerTypes['golden'];
         if (!gold || !gold.popFunc || gold.popFunc._jneChainWatch) return;
         var inner = gold.popFunc;
+        window.JNE_sdInner = window.JNE_sdInner || {};
+        if (!window.JNE_sdInner.golden) window.JNE_sdInner.golden = inner; // first install only: a later copy would loop
+        window.JNE_sdGoldenStep = goldenChainStep;
         var watched = function(me) {
-            if (me && me._predictionMode) return inner.apply(this, arguments);
-            var st = shadowDeepTrack, chainBefore = this.chain;
-            var result = inner.apply(this, arguments);
-            if (!Game.Has(SHADOW_DEEP_UPGRADE)) { st.chainPops = 0; return result; }
-            if (this.last === 'chain cookie') {
-                st.chainPops = chainBefore === 0 ? 1 : st.chainPops + 1;
-                if (st.chainPops >= 66) awardShadowDeepAchievement('It goes on and on my friend');
-            }
-            return result;
+            if (me && me._predictionMode) return window.JNE_sdInner.golden.apply(this, arguments);
+            return window.JNE_sdGoldenStep(this, me, arguments);
         };
         watched._jneChainWatch = true;
         watched._inner = inner; // read by tools/test_jne_orchestration.js
@@ -4279,6 +4312,10 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         var T = Game.T, st = shadowDeepTrack;
         st.handCasts = st.handCasts.filter(function(t) { return t > T - 15 * Game.fps; });
         st.handCasts.push(T);
+        if (st.handCasts.length >= 4 && !shadowDeepWon('Nonuple casting')) {
+            var left = st.handCasts.map(function(t) { return ((t + 15 * Game.fps - T) / Game.fps).toFixed(1) + 's'; });
+            console.log('[Nonuple] ' + st.handCasts.length + '/9 Force the Hand of Fate casts in window, time left: ' + left.join(', '));
+        }
         if (st.handCasts.length >= 9) awardShadowDeepAchievement('Nonuple casting');
     }
 
@@ -4456,7 +4493,6 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
 
         var ach = new Game.Achievement(name, finalDesc, finalIcon);
 
-        // the constructor sets id, name, dname, desc, baseDesc, icon and registers the achievement
         ach.shortName = name; // Required for Game.Win notification
         ach.ddesc = finalDesc;
 
@@ -4583,19 +4619,8 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         if (Game.ascensionMode == ACCOMPLISHMINT_ID || (modSaveData && modSaveData.challengeMode === ACCOMPLISHMINT_ID) || (Game.JNE && Game.JNE.isLoadingFromSave)) return;
         // Mark "Beyond the Leaderboard" as won if any upgrade is enabled or shadow mode is disabled
         if (modSettings.enableCookieUpgrades || modSettings.enableBuildingUpgrades || modSettings.enableKittenUpgrades || modSettings.enableMinigames || modSettings.enableHeavenlyUpgrades || !shadowAchievementMode) {
-            modSettings.hasUsedModOutsideShadowMode = true;
-
-            if (Game.Achievements['Third-party'] && !Game.Achievements['Third-party'].won) {
-                queueAchievementAward('Third-party');
-            }
-
-            if (Game.Achievements['Beyond the Leaderboard'] && !Game.Achievements['Beyond the Leaderboard'].won) {
-                queueAchievementAward('Beyond the Leaderboard');
-            }
-
-            if (modInitialized) {
-                flushPendingAchievementAwards();
-            }
+            markAchievementWon('Third-party');
+            markAchievementWon('Beyond the Leaderboard');
 
             if (Game.Write) {
                 setTimeout(() => {
@@ -5150,7 +5175,7 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
                 seasonT: Game.seasonT,
                 baseSeason: Game.baseSeason
             };
-            // only mod season keys are blanked; a forced vanilla season (switcher) is saved as is
+            // only mod season keys are blanked, a forced vanilla season is saved as is
             var blankSeason = !!MOD_SEASONS[Game.season], blankBase = !!MOD_SEASONS[Game.baseSeason];
             if (blankSeason || blankBase) {
                 savedSeason = Game.season;
@@ -6126,6 +6151,22 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         Game.season = ss.season;
         Game.seasonT = ss.seasonT || 0;
         return true;
+    }
+
+    // a save with a timed season running (seasonT>0) and exactly one trigger owned, but no forced season
+    // written, would otherwise load as natural; the owned trigger names the season
+    function repairLostForcedSeason() {
+        if (!Game.seasons || !(Game.seasonT > 0)) return;
+        if (Game.season && Game.season !== Game.baseSeason) return;
+        var found = '', n = 0;
+        for (var k in Game.seasons) {
+            var up = Game.seasons[k].triggerUpgrade;
+            if (up && up.bought) { found = k; n++; }
+        }
+        if (n !== 1 || found === Game.season) return;
+        Game.season = found;
+        Game.storeToRefresh = 1;
+        Game.upgradesToRebuild = 1;
     }
 
     // exactly one season trigger shows as owned: the running timed season's
@@ -7508,8 +7549,6 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         Game.JNE.enableExtraSeasons = false;
         syncTerminalMinigameButtonWithSetting();
         modSettings.hasMadeInitialChoice = true;
-        // Reset this flag when choosing leaderboard mode
-        modSettings.hasUsedModOutsideShadowMode = false;
 
         // Save the choice
         if (Game.Write) {
@@ -7540,8 +7579,6 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         Game.JNE.enableExtraSeasons = true;
         syncTerminalMinigameButtonWithSetting();
         modSettings.hasMadeInitialChoice = true;
-        // Reset this flag when making a new choice
-        modSettings.hasUsedModOutsideShadowMode = false;
 
         // Save the choice
         if (Game.Write) {
@@ -7621,6 +7658,10 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
             if (modSaveData.settings.megaClickPopups !== undefined) {
                 modSettings.megaClickPopups = modSaveData.settings.megaClickPopups;
             }
+            if (modSaveData.settings.clonesHighContrast !== undefined) {
+                modSettings.clonesHighContrast = !!modSaveData.settings.clonesHighContrast;
+            }
+            window.applyClonesHighContrast();
             if (modSaveData.settings.enableExtraStatItems !== undefined) {
                 modSettings.enableExtraStatItems = modSaveData.settings.enableExtraStatItems;
             }
@@ -7736,6 +7777,7 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
             var _ss = modSaveData && modSaveData.seasonState;
             restoreModSeason(_ss);
             if (Game.JNE) Game.JNE.lunarZodiacLocked = (_ss && _ss.lunarZodiac) || null;
+            repairLostForcedSeason();
             settleSeasonTriggers();
         } catch (_) {}
 
@@ -7871,14 +7913,13 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
             if ((restoredSeason || Game.season === 'lunarnewyear') && Game.shimmerTypes && Game.shimmerTypes['lantern']) {
                 Game.shimmerTypes['lantern'].reset();
             }
+            repairLostForcedSeason();
             settleSeasonTriggers();
         } catch (_) {}
 
         // Mark mod as initialized before applying save data
         modInitialized = true;
         debugLog('continueModInitialization: mod marked as initialized');
-
-        flushPendingAchievementAwards();
 
         // Apply Cookie Age save now that systems are initialized
         try {
@@ -7929,16 +7970,12 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
                     Game.JNE = {};
                 }
                 Game.JNE.isLoadingFromSave = false;
+                checkAndMarkBeyondTheLeaderboard();
             }, 1000);
 
             // Reapply shadow achievement setting
             if (modSettings.shadowAchievements !== undefined) {
                 applyShadowAchievementChange(modSettings.shadowAchievements);
-            }
-
-            // Check if the player has used the mod outside shadow mode and award "Beyond the Leaderboard"
-            if (modSettings.hasUsedModOutsideShadowMode && Game.Achievements['Beyond the Leaderboard'] && !Game.Achievements['Beyond the Leaderboard'].won) {
-                markAchievementWon('Beyond the Leaderboard');
             }
 
             // Hook into the game's ticker system (guard against multiple registrations from rapid reloads)
@@ -9557,11 +9594,27 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         }
     }
 
+    // vanilla achievements in the normal pool (shadow and dungeon ones excluded), the same count the star awards on
+    var VANILLA_STAR_NEEDED = 622;
+    function countVanillaStarOwned() {
+        var owned = 0;
+        for (var i in Game.AchievementsById) {
+            var me = Game.AchievementsById[i];
+            if (me && me.vanilla == 1 && me.pool === 'normal' && me.won) owned++;
+        }
+        return owned;
+    }
+
     function updateVanillaStarFlavor() {
         var star = Game.Achievements['Vanilla Star'];
         if (!star) return;
         if (!star._jneFlavorTemplate) star._jneFlavorTemplate = star.desc;
-        var left = modAchievementNames.filter(function(n) { return Game.Achievements[n] && !Game.Achievements[n].won; }).length;
+        // the shadow-deep six only count once "Into the shadowy deep" is owned; Beyond the Leaderboard never counts
+        var shadowDeepOn = !!Game.Has(SHADOW_DEEP_UPGRADE);
+        var left = modAchievementNames.filter(function(n) {
+            var a = Game.Achievements[n];
+            return a && !a.won && n !== 'Beyond the Leaderboard' && (shadowDeepOn || SHADOW_DEEP_NAMES.indexOf(n) === -1);
+        }).length;
         var text = left > 0 ? 'Now just ' + left + ' more to go.' : 'OMG you have done it.';
         if (star._jneFlavorText === text) return;
         star._jneFlavorText = text;
@@ -9737,19 +9790,7 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         }
 
         // Check vanilla achievements achievement
-        var vanillaAchievementsOwned = 0;
-
-        for (var i in Game.AchievementsById) {
-            var me = Game.AchievementsById[i];
-            // Only count achievements that are BOTH vanilla (vanilla == 1) AND in normal pool
-            if (me.vanilla == 1 && me.pool === 'normal') {
-                if (me.won) {
-                    vanillaAchievementsOwned++;
-                }
-            }
-        }
-
-        if (vanillaAchievementsOwned >= 622) {
+        if (countVanillaStarOwned() >= VANILLA_STAR_NEEDED) {
             var achievementName = 'Vanilla Star';
             if (Game.Achievements[achievementName] && !Game.Achievements[achievementName].won) {
                 markAchievementWon(achievementName);

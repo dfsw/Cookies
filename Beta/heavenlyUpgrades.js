@@ -3,7 +3,7 @@
         'use strict';
 
         const SIMPLE_MOD_NAME = 'Just Natural Expansion';
-        const MOD_HU_VERSION = '1.1.0';
+        const MOD_HU_VERSION = '1.1.1';
         var isInitialized = false;
         const MOD_ICON = [15, 7];
         const GARDEN_SPRITE_SHEET_URL = (Game.resPath || 'https://orteil.dashnet.org/cookieclicker/') + 'img/gardenPlants.png';
@@ -1096,7 +1096,7 @@
             var sizeCheck = "if (me.pic=='wrinklerBits.png' || me.pic=='shinyWrinklerBits.png') {w=100;h=200;}";
             var pd = Game.particlesDraw.toString();
             if (upd.split(expr).length !== 3 || pd.split(sizeCheck).length !== 2) return;
-            var BITS = { primary: 'https://raw.githubusercontent.com/dfsw/Cookies/main/assets/brinklerbits.png', fallback: 'https://cdn.jsdelivr.net/gh/dfsw/Cookies@main/assets/brinklerbits.png' };
+            var BITS = { primary: 'https://raw.githubusercontent.com/dfsw/Just-Natural-Expansion/main/assets/brlinkerbits.png', fallback: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/brlinkerbits.png' };
             var bitsUrl = BITS.primary;
             var probe = new Image();
             probe.onerror = function() { bitsUrl = BITS.fallback; };
@@ -1201,8 +1201,8 @@
             var art = {};
             ['brinkler.png', 'binkler.png', 'xmasbrinkler.png', 'xmasbinkler.png'].forEach(function(f) {
                 var probe = new Image();
-                probe.onerror = function() { art[f] = 'https://cdn.jsdelivr.net/gh/dfsw/Cookies@main/assets/' + f; };
-                probe.src = art[f] = 'https://raw.githubusercontent.com/dfsw/Cookies/main/assets/' + f;
+                probe.onerror = function() { art[f] = 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/' + f; };
+                probe.src = art[f] = 'https://raw.githubusercontent.com/dfsw/Just-Natural-Expansion/main/assets/' + f;
             });
             window.jneBrinklerUrl = function() { return art[Game.season == 'christmas' ? (Game.WINKLERS ? 'xmasbinkler.png' : 'xmasbrinkler.png') : (Game.WINKLERS ? 'binkler.png' : 'brinkler.png')]; };
             Game.DrawWrinklers = (0, eval)('(' + drawStr.replace(marker, marker + "\nif(me.type==2)pic=window.jneBrinklerUrl();") + ')');
@@ -1212,7 +1212,7 @@
             if (Game._jneIdleClickersHooked) return;
             Game._jneIdleClickersHooked = true;
             var dropMs = 200;
-            addCss("#jneIdleBar{position:absolute;left:0px;top:0px;width:50px;height:8px;transform-origin:0px 0px;transform:translate(6px,61px) rotate(-90deg);z-index:100000}#jneIdleBarFill{position:absolute;left:0px;top:0px;bottom:0px;width:0px;pointer-events:none;background:url(https://cdn.jsdelivr.net/gh/dfsw/Cookies@main/assets/clickmeter.png)}#jneIdleBarHit{position:absolute;left:0px;top:0px;right:0px;bottom:0px}");
+            addCss("#jneIdleBar{position:absolute;left:0px;top:0px;width:50px;height:8px;transform-origin:0px 0px;transform:translate(6px,61px) rotate(-90deg);z-index:100000}#jneIdleBarFill{position:absolute;left:0px;top:0px;bottom:0px;width:0px;pointer-events:none;background:url(https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/clickmeter.png)}#jneIdleBarHit{position:absolute;left:0px;top:0px;right:0px;bottom:0px}");
             var tip = Game.getTooltip('<div style="padding:8px;width:250px;font-size:11px;text-align:center;">Idle clicks refill slowly over time.<div class="line"></div>Each big cookie click drains your meter but your clicking power is increased the higher the meter is.</div>');
             l('sectionLeft').insertAdjacentHTML('beforeend', '<div id="jneIdleBar" class="smallFramed meterContainer"><div id="jneIdleBarFill"></div><div id="jneIdleBarHit" ' + tip + '></div></div>');
             var idle = Game.JNE.idleBar = Game.JNE.idleBar || { fill: 0 };
@@ -3570,9 +3570,9 @@
                 var result = originalCastSpell.call(this, spell, obj);
                 if (spell && spell.name === 'Resurrect Abomination' && result !== -1) {
                     var chance = 0, upgrade = null;
-                    if (Game.Has('Alakazoodle evil noodle')) { chance = 0.03; upgrade = Game.Upgrades['Alakazoodle evil noodle']; }
-                    else if (Game.Has('Abra-Ka-Wiggle')) { chance = 0.02; upgrade = Game.Upgrades['Abra-Ka-Wiggle']; }
-                    else if (Game.Has('Skitter skatter skrum ahh')) { chance = 0.01; upgrade = Game.Upgrades['Skitter skatter skrum ahh']; }
+                    if (Game.Has('Alakazoodle evil noodle')) { chance = 0.015; upgrade = Game.Upgrades['Alakazoodle evil noodle']; }
+                    else if (Game.Has('Abra-Ka-Wiggle')) { chance = 0.01; upgrade = Game.Upgrades['Abra-Ka-Wiggle']; }
+                    else if (Game.Has('Skitter skatter skrum ahh')) { chance = 0.005; upgrade = Game.Upgrades['Skitter skatter skrum ahh']; }
                     if (chance > 0 && jneIndependentRandom() < chance) {
                         var found = false;
                         var check = function() {
@@ -4626,6 +4626,7 @@
         ];
         var unfortunates = [];
         var pendingUnfortunateUnlocks = [];
+        var ownedUnfortunatesFromSave = {};
         function unfortName(n) { return 'Unfortunate #' + ('00' + n).slice(-3); }
         function createUnfortunates() {
             if (!Game.Has('Unfortunate cookies')) return;
@@ -4640,10 +4641,13 @@
                         up.ddesc = desc;
                         up._heavenlyUpgrade = true;
                     }
+                    // load() marks owned upgrades before these exist, so re-apply the saved bought state here
+                    if (ownedUnfortunatesFromSave[name]) up.bought = 1;
                     up._quip = d[1];
                     up.order = 19100.651 + i * 0.001;
                     return up;
                 });
+            ownedUnfortunatesFromSave = {};
             pendingUnfortunateUnlocks = pendingUnfortunateUnlocks.filter(function(n) {
                 if (!Game.Upgrades[n]) return true;
                 Game.Unlock(n);
@@ -5211,7 +5215,7 @@
 
             // load() will restore from save data
             if (Game.cookieImageType === undefined) Game.cookieImageType = 0;
-            if (!Game.CookiesByChoice) Game.CookiesByChoice = {0: {name: 'Perfect cookie', icon: [5, 3], pic: 'perfectCookie.png'}, 1: {name: 'Imperfect cookie', icon: [9, 3], pic: 'imperfectCookie.png'}, 2: {name: 'Snickerdoodle', icon: [29, 10], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/snickerdoodle.png'}, 3: {name: 'Chocolate Cookie', icon: [10, 3], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/chocolate.png'}, 4: {name: 'Oatmeal Raisin Cookie', icon: [6, 3], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/oatmeal.png'}, 5: {name: 'Thumbprint Cookie', icon: [25, 32], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/sugarjam.png'}, 6: {name: 'Oreo Cookie', icon: [16, 3], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/oreo.png'}, 7: {name: 'Heart Cookie', icon: [20, 3], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/heartcookie.png'}, 8: {name: 'Pixel Cookie', icon: [20, 33], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/pixel.png'}, 9: {name: 'Eaten Cookie', icon: [22, 16], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/eaten.png'}, 10: {name: 'Gingerbread Cookie', icon: [18, 4], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/gingerbread.png'}, 11: {name: 'Smiley Cookie', icon: [24, 18], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/smiley.png'}, 12: {name: 'Jam Cookie', icon: [26, 33], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/jamcookie.png'}, 13: {name: 'Red Velvet Cookie', icon: [15, 5], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/velvet.png'}, 14: {name: 'Sugar Cookie', icon: [2, 4], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/sugar.png'}, 15: {name: 'Macaron', icon: [22, 3], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/macaron.png'}, 16: {name: 'Sprinkle Cookie', icon: [21, 14], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/sprinkle.png'}, 17: {name: 'Winter Biscuit', icon: [13, 10], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/snow.png'}, 18: {name: 'The Actual Cookie', icon: [10, 0], pic: 'https://raw.githubusercontent.com/dfsw/Cookies/main/assets/CookieImg/theactualcookie.png'}, 19: {name: 'Heart Eyes Cookie', icon: [30, 12], pic: 'https://raw.githubusercontent.com/dfsw/Cookies/main/assets/CookieImg/hearteyes.png'}, 20: {name: 'Laughing Cookie', icon: [28, 34], pic: 'https://raw.githubusercontent.com/dfsw/Cookies/main/assets/CookieImg/laughing.png'}, 21: {name: 'Sun Cookie', icon: JNE.icon(14, 12, 'custom'), pic: 'https://raw.githubusercontent.com/dfsw/Cookies/main/assets/CookieImg/sun.png'}, 22: {name: 'Moon Cookie', icon: JNE.icon(9, 12, 'custom'), pic: 'https://raw.githubusercontent.com/dfsw/Cookies/main/assets/CookieImg/moon.png'}, 23: {name: 'Cream Cookie', icon: [29, 4], pic: 'https://raw.githubusercontent.com/dfsw/Cookies/main/assets/CookieImg/creamcookie.png'}};
+            if (!Game.CookiesByChoice) Game.CookiesByChoice = {0: {name: 'Perfect cookie', icon: [5, 3], pic: 'perfectCookie.png'}, 1: {name: 'Imperfect cookie', icon: [9, 3], pic: 'imperfectCookie.png'}, 2: {name: 'Snickerdoodle', icon: [29, 10], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/snickerdoodle.png'}, 3: {name: 'Chocolate Cookie', icon: [10, 3], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/chocolate.png'}, 4: {name: 'Oatmeal Raisin Cookie', icon: [6, 3], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/oatmeal.png'}, 5: {name: 'Thumbprint Cookie', icon: [25, 32], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/sugarjam.png'}, 6: {name: 'Oreo Cookie', icon: [16, 3], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/oreo.png'}, 7: {name: 'Heart Cookie', icon: [20, 3], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/heartcookie.png'}, 8: {name: 'Pixel Cookie', icon: [20, 33], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/pixel.png'}, 9: {name: 'Eaten Cookie', icon: [22, 16], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/eaten.png'}, 10: {name: 'Gingerbread Cookie', icon: [18, 4], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/gingerbread.png'}, 11: {name: 'Smiley Cookie', icon: [24, 18], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/smiley.png'}, 12: {name: 'Jam Cookie', icon: [26, 33], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/jamcookie.png'}, 13: {name: 'Red Velvet Cookie', icon: [15, 5], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/velvet.png'}, 14: {name: 'Sugar Cookie', icon: [2, 4], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/sugar.png'}, 15: {name: 'Macaron', icon: [22, 3], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/macaron.png'}, 16: {name: 'Sprinkle Cookie', icon: [21, 14], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/sprinkle.png'}, 17: {name: 'Winter Biscuit', icon: [13, 10], pic: 'https://cdn.jsdelivr.net/gh/dfsw/Just-Natural-Expansion@main/assets/CookieImg/snow.png'}, 18: {name: 'The Actual Cookie', icon: [10, 0], pic: 'https://raw.githubusercontent.com/dfsw/Just-Natural-Expansion/main/assets/CookieImg/theactualcookie.png'}, 19: {name: 'Heart Eyes Cookie', icon: [30, 12], pic: 'https://raw.githubusercontent.com/dfsw/Just-Natural-Expansion/main/assets/CookieImg/hearteyes.png'}, 20: {name: 'Laughing Cookie', icon: [28, 34], pic: 'https://raw.githubusercontent.com/dfsw/Just-Natural-Expansion/main/assets/CookieImg/laughing.png'}, 21: {name: 'Sun Cookie', icon: JNE.icon(14, 12, 'custom'), pic: 'https://raw.githubusercontent.com/dfsw/Just-Natural-Expansion/main/assets/CookieImg/sun.png'}, 22: {name: 'Moon Cookie', icon: JNE.icon(9, 12, 'custom'), pic: 'https://raw.githubusercontent.com/dfsw/Just-Natural-Expansion/main/assets/CookieImg/moon.png'}, 23: {name: 'Cream Cookie', icon: [29, 4], pic: 'https://raw.githubusercontent.com/dfsw/Just-Natural-Expansion/main/assets/CookieImg/creamcookie.png'}};
             new Game.Upgrade('Cookie image selector', 'Lets you pick which cookie image to display.', 0, [5, 3]);
             Game.last.pool = 'toggle';
             Game.last.order = 51002;
@@ -5320,6 +5324,10 @@
         }
 
         function unlockUnfortunates(saveData) {
+            ownedUnfortunatesFromSave = {};
+            currentRunNames(saveData, ownedNames(saveData) || []).forEach(function(n) {
+                if (/^Unfortunate #/.test(n)) ownedUnfortunatesFromSave[n] = true;
+            });
             currentRunNames(saveData, saveData.unfortunate || []).forEach(function(n) {
                 if (Game.Upgrades[n]) Game.Unlock(n);
                 else if (pendingUnfortunateUnlocks.indexOf(n) === -1) pendingUnfortunateUnlocks.push(n);
@@ -6202,19 +6210,19 @@
 
             createHeavenlyUpgrade({
                 name: 'Skitter skatter skrum ahh', order: 1050.026, price: 25e15, icon: [28, 11], pos: [-5, 1883],
-                ddesc: '<b>Resurrect Abomination</b> spell has a <b>1%</b> chance to summon a shiny wrinkler.<q>oooooh it sparkles!</q>',
+                ddesc: '<b>Resurrect Abomination</b> spell has a <b>0.5%</b> chance to summon a shiny wrinkler.<q>oooooh it sparkles!</q>',
                 require: ['Rare game hunter']
             });
 
             createHeavenlyUpgrade({
                 name: 'Abra-Ka-Wiggle', order: 1050.027, price: 250e15, icon: JNE.icon(5, 16, 'custom'), pos: [-52, 1610],
-                ddesc: '<b>Resurrect Abomination</b> spell has a <b>2%</b> chance to summon a shiny wrinkler.',
+                ddesc: '<b>Resurrect Abomination</b> spell has a <b>1%</b> chance to summon a shiny wrinkler.',
                 require: ['Skitter skatter skrum ahh']
             });
 
             createHeavenlyUpgrade({
                 name: 'Alakazoodle evil noodle', order: 1050.028, price: 750e15, icon: JNE.icon(14, 16, 'custom'), pos: [-278, 1393],
-                ddesc: '<b>Resurrect Abomination</b> spell has a <b>3%</b> chance to summon a shiny wrinkler.<q>I think I missed this day at Hogwarts.</q>',
+                ddesc: '<b>Resurrect Abomination</b> spell has a <b>1.5%</b> chance to summon a shiny wrinkler.<q>I think I missed this day at Hogwarts.</q>',
                 require: ['Abra-Ka-Wiggle']
             });
 
@@ -6589,7 +6597,6 @@
                 saveData.garden.modPlants = modPlants;
                 saveData.garden.modSeedsUnlocked = {};
                 // a vanilla Farm load zeroes mod seeds until they are restored, so a save in that gap keeps the held seed
-                // unless a hard reset has wiped the garden since
                 var heldSeeds = !Game.JNE._gardenHardReset && held && held.modSeedsUnlocked;
                 MOD_PLANT_KEYS.forEach(function(k) { saveData.garden.modSeedsUnlocked[k] = M.plants[k].unlocked || (heldSeeds && heldSeeds[k]) || 0; });
             } else if (held) {
@@ -7131,6 +7138,7 @@
             }
 
             // upgrades must exist before we restore them
+            ownedUnfortunatesFromSave = {};
             createUpgrades();
             Game.JNE = Game.JNE || {};
             Game.JNE._pendingBrinklers = saveData.brinklers || 0;
@@ -7185,6 +7193,7 @@
 
             // must happen AFTER upgrade bought states AND Game.TOYS/WINKLERS are restored
             runUpgradeSetups(true);  // forceAll=true to recreate everything
+            ownedUnfortunatesFromSave = {};
 
             Game.JNE._huUnknownOwned = (ownedNames(saveData) || []).filter(function(n) { return !Game.Upgrades[n] && n !== "Godzmak's Headstart"; });
 
@@ -7252,6 +7261,7 @@
 
             syncBoxContents();
             unlockUnfortunates(savedData);
+            ownedUnfortunatesFromSave = {};
             Game.upgradesToRebuild = 1;
             Game.storeToRefresh = 1;
         }

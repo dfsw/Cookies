@@ -3,7 +3,7 @@
 (function() {
 'use strict';
 
-const POTIONS_VERSION = '1.1.15';
+const POTIONS_VERSION = '1.1.16';
 
 // =====================================================================
 // Potions
@@ -1712,12 +1712,14 @@ function updatePotionEffects() {
         function(p) {
             var s = new Game.shimmer('golden', {noWrath: true});
             s.force = PotionsM._attarPendingForced || PotionsM._attarSeededRoll(false);
+            s._jneMagic = true;
             PotionsM._attarPendingForced = null;
             Game.Notify(p.name + ' consumed', 'A golden cookie appears, it is mysterious.', getIconArray(p), 6);
         },
         function(p) {
             var s = new Game.shimmer('golden', {noWrath: true});
             s.force = PotionsM._attarPendingForced || PotionsM._attarSeededRoll(true);
+            s._jneMagic = true;
             PotionsM._attarPendingForced = null;
             Game.Notify(p.name + ' consumed', 'A golden cookie appears, it is mysterious.', getIconArray(p), 6);
         }
@@ -1927,6 +1929,7 @@ var G = {
     unlockedPrestige: [],         // IDs of prestige potions that have been unlocked
     recipeMap: null,              // encoded recipe map string; null = use fixed base recipes
     feverNightmareStart: 0,       // timestamp when fever nightmare started
+    feverFiftyMs: null,           // ms from this fever nightmare's start to 50 unlocked potions; null until reached
     craftsmanGrants: {},          // buildingIndex  count granted by Blood of the Craftsman this ascension
     cadenceExtensions: {},        // buff.name in seconds extended
     catalystSurgeEnd: 0           // ms timestamp; > Date.now() means Catalyst Surge active
@@ -2086,6 +2089,18 @@ function formatRemaining(sec) {
     if (m > 0) parts.push(m + 'm');
     if (s > 0 || parts.length === 0) parts.push(s + 's');
     return parts.join(' ');
+}
+
+// "8d 3h 3m and 16s"
+function formatFeverDuration(ms) {
+    var sec = Math.max(0, Math.floor(ms / 1000));
+    var d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    var parts = [];
+    if (d > 0) parts.push(d + 'd');
+    if (h > 0) parts.push(h + 'h');
+    if (m > 0) parts.push(m + 'm');
+    if (s > 0 || parts.length === 0) parts.push(s + 's');
+    return parts.length > 1 ? parts.slice(0, -1).join(' ') + ' and ' + parts[parts.length - 1] : parts[0];
 }
 
 function getSpriteSheet(sheetName) {
@@ -3232,6 +3247,9 @@ PotionsM.init = function(div) {
                     prestigeNote = '<br><br>There ' + (remaining === 1 ? 'is <b>1</b> more prestige potion' : 'are <b>' + remaining + '</b> more prestige potions') + ' to unlock.';
                 }
             }
+            if (G.feverFiftyMs != null) {
+                prestigeNote = (prestigeNote ? prestigeNote + ' ' : '<br><br>') + 'Your last fever nightmare lasted <b>' + formatFeverDuration(G.feverFiftyMs) + '</b>.';
+            }
             var drinkBtnStyle = 'margin:16px;padding:8px 16px;animation:rainbowCycle 5s infinite ease-in-out,pucker 0.2s ease-out;box-shadow:0px 0px 0px 1px #000,0px 0px 1px 2px currentcolor;background:linear-gradient(to bottom,transparent 0%,currentColor 500%);width:auto;text-align:center;';
             var drinkBtnHtml = '<div class="optionBox"><a class="option smallFancyButton" style="' + drinkBtnStyle + '" onclick="Game.ClosePrompt();if(window.PotionsM)PotionsM._performPrestige();">Enter Fever Nightmare</a></div>';
             Game.Prompt(
@@ -3418,6 +3436,14 @@ PotionsM.slotTooltip = function(slot) {
     };
 };
 
+// true when the stocked reagents cover every ingredient of the potion
+PotionsM._canMake = function(potion) {
+    for (var rk in potion.reagents) {
+        if ((G.reagents[rk] || 0) < potion.reagents[rk]) return false;
+    }
+    return true;
+};
+
 PotionsM._buildCatalog = function() {
     var grid = $('potions-catalog-grid');
     if (!grid) return;
@@ -3432,6 +3458,7 @@ PotionsM._buildCatalog = function() {
         seed.className = 'potions-catalog-seed';
         seed.dataset.potionId = p.id;
         seed.id = 'potionsSeed-' + p.id;
+        if (!PotionsM._canMake(p)) seed.style.opacity = '0.35';
 
         var sheetUrl = ICON_SHEETS[p.icon[2] || 'main'] || ICON_SHEETS.main;
         var iconEl = document.createElement('div');
@@ -4696,6 +4723,7 @@ PotionsM._buildSaveDataImpl = function() {
              up: G.unlockedPrestige || [],
              rm: G.recipeMap || null,
              fns: G.feverNightmareStart || 0,
+             ff: G.feverFiftyMs,
              sr: G.selectedReagents || [],
              cg: G.craftsmanGrants || {},
              ce: G.cadenceExtensions || {},
@@ -4759,6 +4787,7 @@ PotionsM._loadImpl = function(str) {
 
     // Load fever nightmare start timestamp
     G.feverNightmareStart = data.fns || 0;
+    G.feverFiftyMs = (typeof data.ff === 'number' && isFinite(data.ff) && data.ff >= 0) ? data.ff : null;
 
     // Load abuse prevention tracking
     G.craftsmanGrants = data.cg || {};
@@ -5055,6 +5084,7 @@ PotionsM._performPrestige = function() {
     PlaySound('snd/charging.mp3');
     G.prestigeCount = (G.prestigeCount || 0) + 1;
     G.feverNightmareStart = Date.now();
+    G.feverFiftyMs = null;
 
     // Unlock one random locked prestige potion for the first 10 prestiges
     if (G.prestigeCount <= 10) {
@@ -5573,6 +5603,7 @@ function checkAndAwardPotionsAchievements() {
         if (G.feverNightmareStart > 0 && state.unlockedPotionsCount >= 50) {
             var hoursSinceFever = (Date.now() - G.feverNightmareStart) / (1000 * 60 * 60);
             feverWithoutDawn = hoursSinceFever <= 8;
+            if (G.feverFiftyMs == null) G.feverFiftyMs = Date.now() - G.feverNightmareStart;
         }
 
         var conditions = [truffleHunter, potionMaster, transfiguration, alchemistCollector, advancedPlacement, feverWithoutDawn];
