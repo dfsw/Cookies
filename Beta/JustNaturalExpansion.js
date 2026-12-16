@@ -7,7 +7,7 @@
     var modName = 'Just Natural Expansion';
     var modVersion = '0.9.2';
     var debugMode = false;
-    var BETA_MODE = true;
+    var BETA_MODE = false;
 
     // Load the custom sprite sheet  (github then jsdelivr)
     var CUSTOM_SHEET_PRIMARY_URL = BETA_MODE
@@ -3825,8 +3825,10 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         // Hook into Grimoire spell casting to track Spell Slinger and rechecks on logic hook
         registerHook('logic', function() {
             var GM = Game.Objects['Wizard tower'] && Game.Objects['Wizard tower'].minigame;
-            if (!GM || !GM.castSpell || GM._jneSpellSlinger) return;
+
+            if (!GM || !GM.castSpell || (GM._jneSpellSlinger && GM._jneSlingerInit === GM.init)) return;
             GM._jneSpellSlinger = true;
+            GM._jneSlingerInit = GM.init;
             var original = GM.castSpell; // closure, not a shared property, so other wrappers can't loop back
             GM.castSpell = function(spell, obj) {
                 var hand = !!(spell && GM.spells && spell === GM.spells['hand of fate']);
@@ -3857,6 +3859,7 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         ];
         registerHook('logic', function() {
             var st = shadowDeepTrack;
+            syncShadowDeepClock();
             if (!Game.Has(SHADOW_DEEP_UPGRADE)) {
                 if (st.last) { st.last = null; st.stamped = []; }
                 return;
@@ -4245,7 +4248,7 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
     function isAlwaysShadowAchievement(name) {
         return name === 'Beyond the Leaderboard' || SHADOW_DEEP_NAMES.indexOf(name) !== -1;
     }
-    var shadowDeepTrack = { last: null, stamped: [], handCasts: [], chainPops: 0, pops: { golden: 0, wrath: 0, reindeer: 0 } };
+    var shadowDeepTrack = { last: null, stamped: [], handCasts: [], lastT: 0, chainPops: 0, pops: { golden: 0, wrath: 0, reindeer: 0 } };
     // Vanilla counters only count the spawn lead, but potion, spell, reward and sugar trade shimmers are not leads
     function countShadowDeepPop(me, kind) {
         if (!me || me._predictionMode) return;
@@ -4308,7 +4311,15 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
     function shadowDeepWon(name) {
         return !!(Game.Achievements[name] && Game.Achievements[name].won);
     }
+    function syncShadowDeepClock() {
+        var st = shadowDeepTrack, T = Game.T;
+        if (T < st.lastT) {
+            st.handCasts = []; st.stamped = []; st.last = null;
+        }
+        st.lastT = T;
+    }
     function recordShadowDeepHandCast() {
+        syncShadowDeepClock();
         var T = Game.T, st = shadowDeepTrack;
         st.handCasts = st.handCasts.filter(function(t) { return t > T - 15 * Game.fps; });
         st.handCasts.push(T);
