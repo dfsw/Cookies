@@ -7,7 +7,7 @@
     var modName = 'Just Natural Expansion';
     var modVersion = '0.9.2';
     var debugMode = false;
-    var BETA_MODE = false;
+    var BETA_MODE = true;
 
     // Load the custom sprite sheet  (github then jsdelivr)
     var CUSTOM_SHEET_PRIMARY_URL = BETA_MODE
