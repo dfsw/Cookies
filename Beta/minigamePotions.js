@@ -3603,6 +3603,12 @@ PotionsM._buildReagents = function() {
     if (discoverableEl) discoverableEl.innerHTML = 'Your current reagent supply can discover ' + getDiscoverablePotionsCount() + ' unknown potions';
 
     PotionsM._buildCatalog();
+
+    for (var pi = 0; pi < POTIONS.length; pi++) {
+        var pot = POTIONS[pi];
+        var seedEl = pot.unlocked ? $('potionsSeed-' + pot.id) : null;
+        if (seedEl) seedEl.style.opacity = PotionsM._canMake(pot) ? '' : '0.35';
+    }
 };
 
 PotionsM._autoPopulateReagents = function(potion) {
