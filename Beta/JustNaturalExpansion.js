@@ -466,29 +466,27 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         maxCombinedTotal: 0
     };
 
-    var hasCapturedThisAscension = false;
-    var lastAscensionCount = 0;
-    var trackedWrinklersPopped = 0;
-    var isReincarnating = false;
 
     function initializeSessionBaselines() {
         if (!Game.JNE) Game.JNE = {};
         Game.JNE.bingoJackpotWins = Game.JNE.bingoJackpotWins || 0;
         Game.JNE.cookieFishCaught = Game.JNE.cookieFishCaught || 0;
         sessionBaselines.wrinklersPopped = Game.wrinklersPopped || 0;
-        trackedWrinklersPopped = Game.wrinklersPopped || 0;
         Object.keys(sessionDeltas).forEach(key => sessionDeltas[key] = 0);
     }
 
-    // runs before vanilla zeroes the run counters, so it reads the live values
+    // moves the run counters into lifetime (source zeroed as it folds), so a reset that never runs cannot count them twice
     function foldRunCounters() {
         lifetimeData.totalCookieClicks = (lifetimeData.totalCookieClicks || 0) + (Game.cookieClicks || 0);
         lifetimeData.reindeerClicked = (lifetimeData.reindeerClicked || 0) + (Game.reindeerClicked || 0);
         lifetimeData.pledges = (lifetimeData.pledges || 0) + (Game.pledges || 0);
+        lifetimeData.wrinklersPopped = (lifetimeData.wrinklersPopped || 0) + (Game.wrinklersPopped || 0);
+        Game.cookieClicks = 0; Game.reindeerClicked = 0; Game.pledges = 0; Game.wrinklersPopped = 0;
+        captureLifetimeData();
     }
 
+    // session values are zeroed as they fold, so a second fold adds nothing
     function captureLifetimeData() {
-        if (hasCapturedThisAscension) return;
         var currentCookieFish = (Game.JNE && Game.JNE.cookieFishCaught) ? Game.JNE.cookieFishCaught : 0;
         lifetimeData.cookieFishCaught = (lifetimeData.cookieFishCaught || 0) + currentCookieFish;
         if (Game.JNE) Game.JNE.cookieFishCaught = 0;
@@ -499,27 +497,9 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         modTracking.lanternsClicked = 0;
         lifetimeData.turkeysCaught = (lifetimeData.turkeysCaught || 0) + (modTracking.turkeysCaught || 0);
         modTracking.turkeysCaught = 0;
-        hasCapturedThisAscension = true;
-    }
-
-    function handleCheck() {
-        if (Game.JNE && Game.JNE.isLoadingFromSave) return;
-        if (Game.OnAscend === 0 && !isReincarnating) {
-            trackedWrinklersPopped = Game.wrinklersPopped || 0;
-        }
-
-        if (Game.resets !== lastAscensionCount) {
-            hasCapturedThisAscension = false;
-            lastAscensionCount = Game.resets || 0;
-            lifetimeData.wrinklersPopped = trackedWrinklersPopped + (lifetimeData.wrinklersPopped || 0);
-            trackedWrinklersPopped = 0;
-            isReincarnating = false;
-            captureLifetimeData();
-        }
     }
 
     function handleReincarnate() {
-        isReincarnating = true;
         lifetimeData.lastGardenSacrificeTime = 0;
         currentRunData.maxCombinedTotal = 0;
         modTracking.templeSwapsTotal = 0;
@@ -624,9 +604,14 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
                 }
             });
 
-            // Reset capture flags
-            hasCapturedThisAscension = false;
-            lastAscensionCount = 0;
+            modPermanentSlotBackup = {};
+            slotRestoreUnresolved = {};
+            window.jneModPermanentSlotBackup = modPermanentSlotBackup;
+            modSettings.permanentSlotBackup = {};
+            // session counters live outside lifetimeData, so a wipe has to clear them too
+            if (Game.JNE) { Game.JNE.cookieFishCaught = 0; Game.JNE.bingoJackpotWins = 0; }
+            modTracking.lanternsClicked = 0;
+            modTracking.turkeysCaught = 0;
 
             resetUnlockStateCache();
 
@@ -952,7 +937,7 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
 
         // shadow achievements setting
         if (!enabled) {
-            if (Game.ascensionMode != ACCOMPLISHMINT_ID && !(modSaveData && modSaveData.challengeMode === ACCOMPLISHMINT_ID) && Game.Achievements['Beyond the Leaderboard'] && !Game.Achievements['Beyond the Leaderboard'].won) {
+            if (!accomplishmintInEffect() && Game.Achievements['Beyond the Leaderboard'] && !Game.Achievements['Beyond the Leaderboard'].won) {
                 Game.Win('Beyond the Leaderboard');
             }
         }
@@ -1449,7 +1434,9 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
                 var enableHeavenlyUpgradesAfterLoad = function() {
                     if (Game.JNE && Game.JNE.HeavenlyUpgrades && typeof Game.JNE.HeavenlyUpgrades.initialized === 'function' && Game.JNE.HeavenlyUpgrades.initialized()) {
                         if (Game.JNE.heavenlyUpgradesSavedData && Game.JNE.HeavenlyUpgrades.load) {
+                            var huFileBlock = Game.JNE._huFileBlock;
                             Game.JNE.HeavenlyUpgrades.load(Game.JNE.heavenlyUpgradesSavedData);
+                            recaptureHeavenlyForRun(huFileBlock);
                         }
                     }
 
@@ -4052,6 +4039,15 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         wrapInto(reincarnateOrig, Game, 'Reincarnate', function(orig) {
             return function(bypass) {
                 if (bypass) foldRunCounters();
+                // the minigame resets below wipe potions and clone cooldowns, so capture the pre-run state first
+                if (bypass && !accomplishmintActive && !puzzleModeActive && Game.nextAscensionMode === ACCOMPLISHMINT_ID) accomplishmintPreRun = capturePreRunMinigames();
+                // vanilla and minigame resets run before the reset hook, so they must see the real perks, not the ones granted for the run
+                if (bypass && accomplishmintActive) restoreRealPrestigeUpgrades();
+                // leaving the run: put the pre-run potions back before vanilla resets, so the normal ascension roll applies to them
+                if (bypass && accomplishmintActive && Game.nextAscensionMode !== ACCOMPLISHMINT_ID) {
+                    restorePreRunMinigames(accomplishmintSnapshot && accomplishmintSnapshot.minigames, 'potions');
+                    accomplishmintPotionsRestored = true;
+                }
                 if (bypass && !puzzleModeActive && !accomplishmintActive) {
                     var bank = Game.Objects['Bank'] && Game.Objects['Bank'].minigame;
                     lifetimeData.stockMarketAssets = (lifetimeData.stockMarketAssets || 0) + (bank ? bank.profit || 0 : 0);
@@ -4060,7 +4056,6 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
                 return orig.apply(this, arguments);
             };
         });
-        registerHook('check', handleCheck, 'Monitor for ascension and capture values');
         registerHook('reincarnate', handleReincarnate, 'Log reincarnate event');
         registerHook('reset', handleReset, 'Clear data on full reset');
 
@@ -4586,7 +4581,7 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
     }
 
     function markAchievementWon(achievementName) {
-        if ((Game.ascensionMode == ACCOMPLISHMINT_ID || (modSaveData && modSaveData.challengeMode === ACCOMPLISHMINT_ID)) && accomplishmintSuppressed[achievementName]) return;
+        if (accomplishmintInEffect() && accomplishmintSuppressed[achievementName]) return;
         if (Game.Achievements[achievementName] && !Game.Achievements[achievementName].won) {
             // Prevent overwriting achievements that were restored from save
             if (Game.Achievements[achievementName]._restoredFromSave && Game.Achievements[achievementName].won) {
@@ -4627,7 +4622,7 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
     }
 
     function checkAndMarkBeyondTheLeaderboard() {
-        if (Game.ascensionMode == ACCOMPLISHMINT_ID || (modSaveData && modSaveData.challengeMode === ACCOMPLISHMINT_ID) || (Game.JNE && Game.JNE.isLoadingFromSave)) return;
+        if (accomplishmintInEffect() || (Game.JNE && Game.JNE.isLoadingFromSave)) return;
         // Mark "Beyond the Leaderboard" as won if any upgrade is enabled or shadow mode is disabled
         if (modSettings.enableCookieUpgrades || modSettings.enableBuildingUpgrades || modSettings.enableKittenUpgrades || modSettings.enableMinigames || modSettings.enableHeavenlyUpgrades || !shadowAchievementMode) {
             markAchievementWon('Third-party');
@@ -5032,92 +5027,100 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         }
     }
 
+    // mod upgrades outside the name list (season biscuits etc.) are not vanilla either, their ids shift between boots
+    function isModUpgradeObj(u) {
+        return !!u && (!!getModUpgradeNameSet()[u.name] || !u.vanilla);
+    }
+
+    // hoisted: createUpgrades calls this before the Game.JNE API below is assigned
+    function accomplishmintInEffect() {
+        // modSaveData keeps the loaded challengeMode after the run ends, so trust it only while a load is running
+        return !!(accomplishmintActive || Game.ascensionMode === ACCOMPLISHMINT_ID || (Game.JNE && Game.JNE.isLoadingFromSave && modSaveData && modSaveData.challengeMode === ACCOMPLISHMINT_ID));
+    }
+
+    // names whose upgrade did not exist yet when the restore ran; retried, and kept in the save meanwhile
+    var slotRestoreUnresolved = {};
+    var slotRestoreTimer = null;
+
+    // slot -> name for the mod upgrades in the live slots, plus anything in slot VI (vanilla only saves I-V)
+    function liveSlotBackup() {
+        var out = {}, slots = Game.permanentUpgrades;
+        for (var i = 0; i < slots.length; i++) {
+            var id = Number(slots[i]);
+            var up = id >= 0 ? Game.UpgradesById[id] : null;
+            if (up && (i >= 5 || isModUpgradeObj(up))) out[i] = up.name;
+        }
+        for (var u in slotRestoreUnresolved) {
+            if (out[u] === undefined && (slots[u] === -1 || slots[u] === undefined)) out[u] = slotRestoreUnresolved[u];
+        }
+        return out;
+    }
+
+    function setSlotBackup(backup) {
+        modPermanentSlotBackup = backup;
+        window.jneModPermanentSlotBackup = backup;
+        modSettings.permanentSlotBackup = Object.assign({}, backup);
+    }
+
     function capturePermanentSlotBackups() {
-        if (!Game || !Game.permanentUpgrades || !Game.UpgradesById) {
-            return;
-        }
-
-        // Don't overwrite backup in Born Again mode
-        if (Game.ascensionMode == 1) return;
-
-        var nameSet = getModUpgradeNameSet();
-        var newBackup = {};
-        var hasEntries = false;
-
-        for (var slot = 0; slot < Game.permanentUpgrades.length; slot++) {
-            var upgradeId = Game.permanentUpgrades[slot];
-            if (typeof upgradeId !== 'number' || upgradeId < 0) {
-                continue;
-            }
-
-            var upgrade = Game.UpgradesById[upgradeId];
-            // Safety check: upgrade might not exist if IDs changed
-            if (upgrade && nameSet[upgrade.name]) {
-                newBackup[slot] = upgrade.name;
-                hasEntries = true;
-            } else if (!upgrade) {
-                // Old save format: upgrade ID no longer exists
-                debugLog('capturePermanentSlotBackups: Invalid upgrade ID ' + upgradeId + ' in slot ' + slot + ' (likely old save format)');
-            }
-        }
-
-        if (hasEntries) {
-            modPermanentSlotBackup = newBackup;
-            modSettings.permanentSlotBackup = Object.assign({}, modPermanentSlotBackup);
-        }
+        if (!Game.permanentUpgrades || !Game.UpgradesById || Game.ascensionMode == 1) return; // Born Again keeps the old backup
+        var backup = liveSlotBackup();
+        if (Object.keys(backup).length) setSlotBackup(backup);
     }
 
     function restoreModPermanentSlots() {
-        // Don't restore permanent slots in Born Again mode
-        if (Game.ascensionMode == 1) return;
-        if (!Game || !Game.permanentUpgrades || !Game.Upgrades) {
-            return;
-        }
+        if (!Game.permanentUpgrades || !Game.Upgrades || Game.ascensionMode == 1) return;
 
-        if ((!modPermanentSlotBackup || Object.keys(modPermanentSlotBackup).length === 0) && modSettings && modSettings.permanentSlotBackup) {
+        if (!Object.keys(modPermanentSlotBackup || {}).length && modSettings.permanentSlotBackup) {
             modPermanentSlotBackup = Object.assign({}, modSettings.permanentSlotBackup);
         }
 
-        var menuNeedsUpdate = false;
+        var restored = false;
         for (var slot in modPermanentSlotBackup) {
-            if (!modPermanentSlotBackup.hasOwnProperty(slot)) {
-                continue;
-            }
-
             var slotIndex = parseInt(slot, 10);
             var currentId = Game.permanentUpgrades[slotIndex];
-
             // undefined: vanilla only loads five slots, so slot VI is missing until it is added
             if (currentId !== -1 && currentId !== undefined) {
+                delete slotRestoreUnresolved[slotIndex];
                 continue;
             }
 
             var upgradeName = modPermanentSlotBackup[slot];
             var upgradeObj = Game.Upgrades[upgradeName];
-
-            if (upgradeObj && upgradeObj.id !== undefined) {
-                Game.permanentUpgrades[slotIndex] = upgradeObj.id;
-                if (!upgradeObj.bought) {
-                    upgradeObj.unlocked = 1;
-                    upgradeObj.bought = 1;
-                    if (typeof upgradeObj.vanilla === 'undefined') {
-                        upgradeObj.vanilla = 0;
-                    }
-                    Game.UpgradesOwned = (Game.UpgradesOwned || 0) + 1;
-                    if (Game.recalculateGains !== undefined) {
-                        Game.recalculateGains = 1;
-                    }
-                }
-                menuNeedsUpdate = true;
+            if (!upgradeObj || upgradeObj.id === undefined) {
+                slotRestoreUnresolved[slotIndex] = upgradeName;
+                continue;
             }
+            delete slotRestoreUnresolved[slotIndex];
+            Game.permanentUpgrades[slotIndex] = Number(upgradeObj.id);
+            if (!upgradeObj.bought && isModUpgradeObj(upgradeObj)) {
+                upgradeObj.unlocked = 1;
+                upgradeObj.bought = 1;
+                if (typeof upgradeObj.vanilla === undefined) upgradeObj.vanilla = 0;
+                Game.UpgradesOwned = (Game.UpgradesOwned || 0) + 1;
+                if (Game.recalculateGains !== undefined) Game.recalculateGains = 1;
+            }
+            restored = true;
         }
 
-        if (menuNeedsUpdate) {
+        if (restored) {
             Game.storeToRefresh = 1;
             Game.upgradesToRebuild = 1;
             // deferred so the menu redraw never runs in the middle of a save load
             setTimeout(refreshVanillaMenu, 0);
         }
+        return Object.keys(slotRestoreUnresolved).length;
+    }
+
+    // a page load can reach the restore before the mod upgrades exist, so retry for a while
+    function startSlotRestoreRetry() {
+        if (slotRestoreTimer || !Object.keys(slotRestoreUnresolved).length) return;
+        var tries = 0;
+        slotRestoreTimer = setInterval(function() {
+            var pending = 0;
+            try { pending = restoreModPermanentSlots(); } catch (e) { /* stop retrying */ }
+            if (!pending || ++tries >= 60) { clearInterval(slotRestoreTimer); slotRestoreTimer = null; }
+        }, 500);
     }
 
     function setupPermanentSlotSaveHook() {
@@ -5128,7 +5131,6 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         if (!Game._jneOriginalWriteSave) Game._jneOriginalWriteSave = Game.WriteSave;
         Game.WriteSave = function(type) {
             var savedSlots = [];
-            var backup = window.jneModPermanentSlotBackup;
             var seasonDirty = false;
             var savedSeason, savedBaseSeason, savedSeasonT;
             var challengeCur = null;
@@ -5159,23 +5161,17 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
                 Game.ascensionMode = 0;
             }
 
-            // Permanent slot logic: blank mod upgrade IDs before vanilla serializes
+            // blank mod upgrade ids (they shift between boots) so vanilla only saves its own, the names go in the mod save
             if (Game.permanentUpgrades && Game.UpgradesById) {
-                var nameSet = Game.jneGetModUpgradeNameSet();
+                var fresh = liveSlotBackup();
+                // mid-load the slots are not restored yet, so keep the loaded names
+                if (!(Game.JNE && Game.JNE.isLoadingFromSave)) setSlotBackup(fresh);
                 for (var i = 0; i < Game.permanentUpgrades.length; i++) {
-                    var id = Game.permanentUpgrades[i];
-                    if (typeof id === 'number' && id >= 0) {
-                        var upgrade = Game.UpgradesById[id];
-                        if (upgrade && nameSet[upgrade.name]) {
-                            savedSlots[i] = id;
-                            backup[i] = upgrade.name;
-                            Game.permanentUpgrades[i] = -1;
-                        }
+                    var up = Game.UpgradesById[Number(Game.permanentUpgrades[i])];
+                    if (up && isModUpgradeObj(up)) {
+                        savedSlots[i] = Game.permanentUpgrades[i];
+                        Game.permanentUpgrades[i] = -1;
                     }
-                }
-
-                if (Object.keys(backup).length > 0) {
-                    window.modSettings.permanentSlotBackup = Object.assign({}, backup);
                 }
             }
 
@@ -5289,6 +5285,7 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         }
 
         restoreModPermanentSlots();
+        startSlotRestoreRetry();
         resetUnlockStateCache();
 
         // If the HU module is already initialized, restore bought states synchronously.
@@ -7798,6 +7795,10 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
                 registerPuzzleChallengeMode();
                 Game.ascensionMode = PUZZLE_MODE_ID;
                 setupPuzzleMode();
+                if (modSaveData.puzzlePreRun && puzzleSnapshot) {
+                    puzzleSnapshot.lifetime = modSaveData.puzzlePreRun.lifetime;
+                    puzzleSnapshot.modTracking = modSaveData.puzzlePreRun.modTracking;
+                }
                 if (modSaveData.challengeRun) restorePuzzleSnapshot(modSaveData.challengeRun, true);
             }
             if (modSaveData && modSaveData.accomplishmintBest) accomplishmintBest = modSaveData.accomplishmintBest;
@@ -7809,16 +7810,17 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
                 if (modSaveData.accomplishmintPreSnap && accomplishmintSnapshot) {
                     accomplishmintSnapshot.achievements = modSaveData.accomplishmintPreSnap;
                 }
+                if (modSaveData.accomplishmintPreMinigames && accomplishmintSnapshot) accomplishmintSnapshot.minigames = modSaveData.accomplishmintPreMinigames;
                 accomplishmintEndTime = modSaveData.accomplishmintEndTime;
                 accomplishmintLastLumpT = modSaveData.accomplishmintLastLumpT || Date.now();
                 // overlay the persisted run state so a reload resumes the run instead of restarting it
                 var runSnap = modSaveData.challengeRun;
                 if (runSnap) {
                     if (runSnap.lifetime) {
-                        lifetimeData = JSON.parse(JSON.stringify(runSnap.lifetime));
+                        lifetimeData = Object.assign(lifetimeData, JSON.parse(JSON.stringify(runSnap.lifetime)));
                         window.JNE_lifetimeData = lifetimeData; // the injected wrath counter writes through this pointer
                     }
-                    if (runSnap.modTracking) modTracking = JSON.parse(JSON.stringify(runSnap.modTracking));
+                    if (runSnap.modTracking) modTracking = Object.assign(modTracking, JSON.parse(JSON.stringify(runSnap.modTracking)));
                     restorePuzzleSnapshot(runSnap, true);
                     if (runSnap.counters) accompCounterIO(runSnap.counters, true);
                     initializeSessionBaselines();
@@ -7851,6 +7853,10 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
                     modTracking.lanternsClicked = modSaveData.modTracking.lanternsClicked || 0;
                     modTracking.turkeysCaught = modSaveData.modTracking.turkeysCaught || 0;
                     modTracking.currentZodiacStartTime = modSaveData.modTracking.currentZodiacStartTime || 0;
+                    // session fish and bingo live on Game.JNE; heavenly stats (restored later) carry the same values
+                    if (!Game.JNE) Game.JNE = {};
+                    Game.JNE.cookieFishCaught = modSaveData.modTracking.cookieFishCaught || 0;
+                    Game.JNE.bingoJackpotWins = modSaveData.modTracking.bingoJackpotWins || 0;
                     // Clear spell cast times on load to prevent save-scumming the Spell Slinger achievement
                     modTracking.spellCastTimes = [];
                     debugLog('continueModInitialization: restored tracking variables from save data');
@@ -7902,7 +7908,6 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
 
         // Initialize session baselines with current game state
         initializeSessionBaselines();
-        lastAscensionCount = Game.resets || 0;
 
         // Register all hooks with centralized system
         registerAllHooks();
@@ -7947,7 +7952,9 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
                     // Only apply if we have actual save data (not just empty object)
                     var saveData = Game.JNE.heavenlyUpgradesSavedData;
                     if (saveData && typeof saveData === 'object' && (saveData.version || saveData.upgrades || saveData.pantheon || saveData.garden)) {
+                        var huFileBlock2 = Game.JNE._huFileBlock;
                         Game.JNE.HeavenlyUpgrades.load(saveData);
+                        recaptureHeavenlyForRun(huFileBlock2);
                     }
                 } else {
                     // Module not loaded yet - preserve data for later
@@ -8150,7 +8157,9 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
                 acb: saveObj.accomplishmintBest,
                 cr: saveObj.challengeRun,
                 alt: saveObj.accomplishmintLastLumpT,
-                aps: saveObj.accomplishmintPreSnap
+                aps: saveObj.accomplishmintPreSnap,
+                acm: saveObj.accomplishmintPreMinigames,
+                ppr: saveObj.puzzlePreRun
             };
 
             return JSON.stringify(compressed);
@@ -8250,7 +8259,9 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
                 accomplishmintBest: data.acb,
                 challengeRun: data.cr,
                 accomplishmintLastLumpT: data.alt,
-                accomplishmintPreSnap: data.aps
+                accomplishmintPreSnap: data.aps,
+                accomplishmintPreMinigames: data.acm,
+                puzzlePreRun: data.ppr
             };
         } catch (e) {
             errorLog('decompressSaveData: Error decompressing save data:', e);
@@ -8407,6 +8418,9 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         if (!puzzleModeActive) {
             puzzleModeActive = true;
             puzzleSnapshot = takePuzzleSnapshot();
+            // lifetime counts from the run are discarded on exit, so keep the pre-run totals
+            puzzleSnapshot.lifetime = JSON.parse(JSON.stringify(lifetimeData));
+            puzzleSnapshot.modTracking = JSON.parse(JSON.stringify(modTracking));
             installPuzzleWrappers();
         }
         setupPuzzlePerks();
@@ -8417,6 +8431,11 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         removePuzzleWrappers();
         if (!skipRestore) {
             restorePuzzleSnapshot(puzzleSnapshot, false);
+            if (puzzleSnapshot.lifetime) {
+                for (var pk in puzzleSnapshot.lifetime) lifetimeData[pk] = puzzleSnapshot.lifetime[pk];
+                for (var pm in puzzleSnapshot.modTracking) modTracking[pm] = puzzleSnapshot.modTracking[pm];
+                if (Game.JNE) { Game.JNE.cookieFishCaught = 0; Game.JNE.bingoJackpotWins = 0; }
+            }
         }
         puzzleModeActive = false;
         puzzleSnapshot = null;
@@ -8429,14 +8448,27 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         if (puzzleModeActive && !isPuzzle) teardownPuzzleMode(hard);
         if (accomplishmintActive && !isAccomp) teardownAccomplishmint(hard);
         if (isPuzzle) setupPuzzleMode();
-        else if (isAccomp) setupAccomplishmint();
+        else if (isAccomp) {
+            var freshRun = !accomplishmintActive;
+            setupAccomplishmint();
+            // entry only: a reload restores the run's own potions state from the save
+            if (freshRun) resetPotionsForRun();
+        }
+    }
+
+    // a fresh game's potions state (no discovered potions or reagents), keeping the permanent achievement memory
+    function resetPotionsForRun() {
+        if (typeof PotionsM === 'undefined' || !PotionsM || !PotionsM._resetImpl) return;
+        var keepAch = PotionsM._knownAchWon;
+        PotionsM._resetImpl(true);
+        PotionsM._knownAchWon = keepAch;
     }
 
     // Accomplishmint (104)
     var ACCOMPLISHMINT_ID = 104;
     var accomplishmintActive = false, accomplishmintEnded = false, accomplishmintEndTime = 0, accomplishmintSnapshot = null, accomplishmintLastLumpT = 0, accomplishmintLastSweepT = 0, accomplishmintWon = {}, accomplishmintBest = 0, accompClearUntil = 0, accomplishmintLoadedCleaned = false;
     // achievements suppressed during challenge
-    var accomplishmintSuppressed = { 'Keeper of the conservatory': 1, 'The whole pantry': 1, 'The complete works of questionable medicine': 1, 'Stir crazy': 1, 'Hoardiculturalist': 1, 'Advanced Placement Alchemy': 1, 'Fever without dawn': 1, 'Beyond the Leaderboard': 1, 'Third-party': 1 };
+    var accomplishmintSuppressed = { 'Keeper of the conservatory': 1, 'The whole pantry': 1, 'The complete works of questionable medicine': 1, 'Stir crazy': 1, 'Hoardiculturalist': 1, 'Advanced Placement Alchemy': 1, 'Fever without dawn': 1, 'Beyond the Leaderboard': 1, 'Third-party': 1, 'Seedless to eternity': 1, 'Seedless to infinity': 1, 'Seedless to beyond': 1, 'I feel the need for seed': 1 };
     var accomplishmintOrig = {};
     // upgrades un-earned for the challenge
     var accomplishmintDisabledUpgrades = ['Starter kit', 'Starter kitchen', 'Sugar predictor', 'Sugar insight', 'Positive feedback loop'];
@@ -8488,7 +8520,8 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
             accomplishmintSnapshot.cookieAgeEnabled = !!modSettings.enableCookieAge;
             accomplishmintSnapshot.counters = {};
             accomplishmintSnapshot.fullDate = Game.fullDate;
-            accomplishmintSnapshot.ascendTracking = [lastAscensionCount, hasCapturedThisAscension, trackedWrinklersPopped];
+            accomplishmintSnapshot.minigames = accomplishmintPreRun || capturePreRunMinigames();
+            accomplishmintPreRun = null;
             installAccomplishmintWrappers();
         }
         accomplishmintEnded = false;
@@ -8505,9 +8538,6 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
          for (var name in Game.Objects) { var b = Game.Objects[name]; b.amount = 0; b.bought = 0; b.free = 0; b.highest = 0; b.totalCookies = 0; b.level = 0; b.refresh(); }
         Game.BuildingsOwned = 0;
         for (var i = 0; i < accompZeroKeys.length; i++) Game[accompZeroKeys[i]] = 0;
-        trackedWrinklersPopped = 0;
-        lastAscensionCount = Game.resets;
-        hasCapturedThisAscension = false;
         Game.season = Game.baseSeason;
         accompZeroObj(lifetimeData); accompZeroObj(modTracking); accompZeroObj(sessionBaselines); accompZeroObj(sessionDeltas);
         // disable Cookie Age for this run
@@ -8584,6 +8614,44 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         Game.Prompt('<id AccomplishmintEnd><noClose><h3>Time\'s up!</h3><div class="block">You earned <b>' + score + ' achievement' + (score !== 1 ? 's' : '') + '</b> in 60 minutes.<br><br>The game is paused, take a moment to admire your accomplishments, then ascend when ready.</div>', [['Ascend', 'Game.ClosePrompt();Game.Ascend(1);'], ['Admire your work', 'Game.ClosePrompt();']]);
     }
 
+    var accomplishmintPreRun = null;
+    var accomplishmintPotionsRestored = false; // set when the exit ascend already put the pre-run potions back
+    function capturePreRunMinigames() {
+        var cd = window.ClonesMinigame && typeof window.ClonesMinigame.getCooldownEnd === 'function' ? window.ClonesMinigame.getCooldownEnd() : 0;
+        return { potions: getPotionsMinigameSaveString(), cloneCooldown: cd };
+    }
+    // part: 'potions' or 'cooldown' restores only that half; omitted restores both
+    function restorePreRunMinigames(mg, part) {
+        if (!mg) return;
+        if (part !== 'cooldown' && typeof mg.potions === 'string' && mg.potions !== '') setPotionsMinigameSave(mg.potions);
+        if (part === 'potions') return;
+        if (typeof mg.cloneCooldown === 'number' && window.ClonesMinigame && typeof window.ClonesMinigame.setCooldownEnd === 'function') window.ClonesMinigame.setCooldownEnd(mg.cloneCooldown);
+    }
+
+    function restoreRealPrestigeUpgrades() {
+        var snap = accomplishmintSnapshot;
+        if (!snap) return;
+        for (var n in snap.upgradeState) {
+            var u = Game.Upgrades[n];
+            if (u && u.pool === 'prestige') { u.bought = snap.upgradeState[n][0]; u.unlocked = snap.upgradeState[n][1]; }
+        }
+        recountOwned();
+    }
+
+    // on a reload the heavenly block is applied after the run snapshot; only a genuine file block (the pre-run state) says what the player really owns
+    function recaptureHeavenlyForRun(fileBlock) {
+        if (!accomplishmintActive || !accomplishmintSnapshot || !fileBlock || !Array.isArray(fileBlock.boughtUpgrades)) return;
+        for (var n in Game.Upgrades) {
+            var u = Game.Upgrades[n];
+            if (!u._heavenlyUpgrade || u.pool !== 'prestige') continue;
+            var real = fileBlock.boughtUpgrades.indexOf(n) !== -1 ? 1 : 0;
+            accomplishmintSnapshot.upgradeState[n] = [real, real];
+            if (accompDisabledSet[n]) { u.bought = 0; u.unlocked = 0; }
+            else if (!u.bought) u.earn();
+        }
+        recountOwned();
+    }
+
     function teardownAccomplishmint(skipRestore) {
         if (!accomplishmintActive) return;
         removeAccomplishmintWrappers();
@@ -8595,8 +8663,8 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
             accompCounterIO(accomplishmintSnapshot.counters, true);
             Game.fullDate = accomplishmintSnapshot.fullDate;
             if (accomplishmintSnapshot.cookieAgeEnabled && !modSettings.enableCookieAge && typeof window.applyCookieAgeChange === 'function') window.applyCookieAgeChange(true, false);
-            if (accomplishmintSnapshot.ascendTracking) { lastAscensionCount = accomplishmintSnapshot.ascendTracking[0]; hasCapturedThisAscension = accomplishmintSnapshot.ascendTracking[1]; trackedWrinklersPopped = accomplishmintSnapshot.ascendTracking[2]; }
             if (Game.shimmerTypes && Game.shimmerTypes['golden']) { var _g = Game.shimmerTypes['golden']; _g.minTime = _g.getMinTime(_g); _g.maxTime = _g.getMaxTime(_g); }
+            restorePreRunMinigames(accomplishmintSnapshot.minigames, accomplishmintPotionsRestored ? 'cooldown' : undefined);
             initializeSessionBaselines();
         }
         var score = Object.keys(accomplishmintWon).length;
@@ -8605,6 +8673,8 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         accomplishmintActive = accomplishmintEnded = false;
         accomplishmintWon = {};
         accomplishmintSnapshot = null;
+        accomplishmintPreRun = null;
+        accomplishmintPotionsRestored = false;
         accompClearUntil = 0;
         accomplishmintLoadedCleaned = false;
         var el = l('accompTimer');
@@ -8944,6 +9014,8 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
                         currentSlottedGods: modTracking.currentSlottedGods || {},
                         lanternsClicked: modTracking.lanternsClicked || 0,
                         turkeysCaught: modTracking.turkeysCaught || 0,
+                        cookieFishCaught: (Game.JNE && Game.JNE.cookieFishCaught) || 0,
+                        bingoJackpotWins: (Game.JNE && Game.JNE.bingoJackpotWins) || 0,
                         currentZodiacStartTime: modTracking.currentZodiacStartTime || 0
                     },
                     // Persist Cookie Age progress regardless of toggle state
@@ -8961,7 +9033,9 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
                     challengeRun: (Game.JNE && Game.JNE._challengeRunSave) || null,
                     accomplishmintLastLumpT: accomplishmintActive ? accomplishmintLastLumpT : 0,
                     // Pre-challenge snapshot so a reload never loses the player's real achievements
-                    accomplishmintPreSnap: (accomplishmintActive && accomplishmintSnapshot) ? accomplishmintSnapshot.achievements : null
+                    accomplishmintPreSnap: (accomplishmintActive && accomplishmintSnapshot) ? accomplishmintSnapshot.achievements : null,
+                    accomplishmintPreMinigames: (accomplishmintActive && accomplishmintSnapshot) ? accomplishmintSnapshot.minigames : null,
+                    puzzlePreRun: (puzzleModeActive && puzzleSnapshot && puzzleSnapshot.lifetime) ? { lifetime: puzzleSnapshot.lifetime, modTracking: puzzleSnapshot.modTracking } : null
                 };
 
                 // Use compression to reduce save file size by ~50%
@@ -9003,6 +9077,7 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
 
         // game calls this on load
         load: function(str) {
+            if (Game.permanentUpgrades) for (var psi = 5; psi < Game.permanentUpgrades.length; psi++) Game.permanentUpgrades[psi] = -1;
             modLoadInvoked = true;
             loadFailedSave = null; // every load attempt starts unfrozen, the catch below re-freezes on failure
 
@@ -10067,9 +10142,7 @@ function updateUnlockStatesForUpgrades(upgradeNames, enable) {
         if (boredomCount >= 5) awardShadowDeepAchievement('Are we there yet?');
     };
     Game.JNE.accomplishmintSuppressed = accomplishmintSuppressed;
-    Game.JNE.isAccomplishmintInEffect = function() {
-        return !!(accomplishmintActive || Game.ascensionMode === ACCOMPLISHMINT_ID || (modSaveData && modSaveData.challengeMode === ACCOMPLISHMINT_ID));
-    };
+    Game.JNE.isAccomplishmintInEffect = accomplishmintInEffect;
     Game.JNE.isAccomplishmintSuppressed = function(name) {
         return !!(accomplishmintSuppressed[name] && Game.JNE.isAccomplishmintInEffect());
     };

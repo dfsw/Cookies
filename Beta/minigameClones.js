@@ -2024,6 +2024,9 @@ ClonesM.launch = function() {
         var now = Date.now();
         if (now - cdTick >= 500) { cdTick = now; checkLayout(); ClonesM._updateEffs(); updateCooldown(); }
     };
+    // the Accomplishmint run saves and restores the cooldown around itself
+    ClonesM.getCooldownEnd = function() { return G.nextPuzzleAt; };
+    ClonesM.setCooldownEnd = function(t) { G.nextPuzzleAt = saveNum(t); updateCooldown(); };
     ClonesM.draw = function() {};
     ClonesM.onResize = function() { checkLayout(); };
     ClonesM.close = function() {
