@@ -221,13 +221,6 @@
             if (Game.Upgrades) updateSeasonDescs();
             if (!Game._jneSeasonDescHook && Game.registerHook) { Game.registerHook('check', updateSeasonDescs, 'JNE season durations'); Game._jneSeasonDescHook = true; }
 
-            if (!Game._jneLegacyIntervalsCleared) {
-                ['_jneBingoCenterSlotsInterval', '_fortuneCookieRegenerationInterval', '_jneCheckboxInterval'].forEach(function(k) {
-                    if (Game[k]) { clearInterval(Game[k]); Game[k] = 0; }
-                });
-                Game._jneLegacyIntervalsCleared = true;
-            }
-
             var ownedSetups = [
                 [['Fortune tolls for you'], setupFortuneTolls],
                 [['Blackfriday special'], setupBlackfridaySpecial],
@@ -1086,7 +1079,6 @@
                 return cps * mult;
             }, 'Centralized CPS modifiers');
             cpsModifiersRegistered = true;
-            Game._jneCpsModifiersHooked = true;
         }
 
         function setupBrinklerBits() {
@@ -1329,6 +1321,13 @@
         }
 
         function dragonSlot3() { return Game.JNE.dragonSlot3 || (Game.JNE.dragonSlot3 = { unlocked: 0, aura: 0 }); }
+        // A file block is authoritative; a snapshot never lowers an unlock made since it was taken.
+        function restoreDragonSlot(saveData, fromFile) {
+            var slot = dragonSlot3(), saved = saveData && saveData.dragonSlot3, before = slot.unlocked + ':' + slot.aura;
+            if (saved && typeof saved === 'object' && (fromFile || saved.unlocked || !slot.unlocked)) Object.assign(slot, { unlocked: 0, aura: 0 }, saved);
+            else if (fromFile) Object.assign(slot, { unlocked: 0, aura: 0 });
+            if (before !== slot.unlocked + ':' + slot.aura && Game.specialTab === 'dragon' && Game.ToggleSpecialMenu) Game.ToggleSpecialMenu(1);
+        }
         function krumblorActive() { return !!(dragonSlot3().unlocked && Game.dragonLevel >= 27 && Game.Has('The legend of Krumblor')); }
 
         // The legend of Krumblor: a third dragon aura slot, kept in mod state. Vanilla effects read auras through hasAura/auraMult, so wrapping those covers them.
@@ -1364,7 +1363,10 @@
             }; });
 
             Game.JNE.unlockDragonSlot3 = function() {
-                if (!haveEach(1000)) return;
+                if (!haveEach(1000)) {
+                    if (Game.Notify) Game.Notify('Not enough buildings', 'Training a third aura needs 1000 of every building.', [0, 7], 5);
+                    return;
+                }
                 Game.promptConfirmFunc = function() {
                     PlaySound('snd/shimmerClick.mp3');
                     Object.values(Game.Objects).forEach(function(b) { b.sacrifice(1000); });
@@ -1543,7 +1545,6 @@
         function setupWrinklerPopSpawn() {
             if (Game._wrinklerPopSpawnHooked || !Game.UpdateGrandmapocalypse) return;
             Game._wrinklerPopSpawnHooked = true;
-            Game._jneJamFillingHandled = true;
             hookOnce(Game, 'UpdateGrandmapocalypse', '_jneGrandmaUpdate', function(orig) { return function() {
                 var oldCount = Game.wrinklersPopped || 0;
                 var alive = (Game.wrinklers || []).filter(function(w) { return w && w.phase > 0; });
@@ -2249,7 +2250,6 @@
             if (!M.getGoodMaxStock || M.getGoodMaxStock._wallstreetBetsHooked) return;
 
             hookOnce(M, 'getGoodMaxStock', '_jneGoodMax', function(orig) { return function(id) {
-                var M = minigameOf('Bank');
                 var max = orig.call(this, id);
                 if (Game.Has('Wallstreet bets')) max *= 1.25;
                 return max;
@@ -2337,6 +2337,8 @@
                 var minutes = now.getMinutes();
                 var minuteStamp = Math.floor(now.getTime() / 60000);
                 var onAscendScreen = Game.OnAscend || Game.AscendTimer > 0;
+                var goldenSwitchOn = Game.Has('Golden switch [off]'); // vanilla: the switch prevents golden cookies from spawning
+                if (goldenSwitchOn) return;
                 if (minutes === 0 && Game.Has('All is well')) {
                     if (Game._jneTimedGoldenCookiesLastMinuteStamp.top !== minuteStamp) {
                         Game._jneTimedGoldenCookiesLastMinuteStamp.top = minuteStamp;
@@ -2468,7 +2470,6 @@
             var M = farm.minigame;
             if (!M || !M.clickTile || !M.useTool) return;
             if (M.clickTile._jnePlantAllHooked) return; // Already hooked (check actual function, not flag)
-            M._plantAllHooked = true;
             hookOnce(M, 'clickTile', '_jneClickTile', function(orig) { return function(x, y) {
                 var M = minigameOf('Farm');
                 if (Game.Has('Plant all') && Game.keys[16] && Game.keys[17] && M.seedSelected >= 0) {
@@ -2970,7 +2971,6 @@
                     }
                 }
             }
-            M._realPlantsN = M.plantsById.length;
 
             for (var i in M.plants) {
                 if (M.plants[i].contam && !M.plantContam[M.plants[i].key]) {
@@ -3059,7 +3059,6 @@
                         setupNewPlants();
                     }
                     // Re-apply Plant all hook after reset (vanilla reset replaces clickTile)
-                    M._plantAllHooked = false;
                     setupPlantAll();
                 }; });
             }
@@ -3090,7 +3089,6 @@
                 setupPlantHooks(M);
 
                 // Re-apply Plant all hook after load (vanilla load replaces clickTile)
-                M._plantAllHooked = false;
                 setupPlantAll();
 
                 // apply effects right after loading a save
@@ -3358,7 +3356,6 @@
             }
 
             hookOnce(M, 'getMuts', '_jneNewPlantMuts', function(orig) { return function(neighs, neighsM) {
-                var M = minigameOf('Farm');
                 var muts = orig.call(this, neighs, neighsM);
 
                 if (Game.Has('Sparkling sugar cane')) {
@@ -4248,7 +4245,8 @@
             };
 
             Game.predictLumpTypesByWrathWithState = function(startTime, grandmas, rigidel, rigidelActive, dragonsCurve, realityBending, type1Chance, supremeIntellect) {
-                var harvestTime = startTime + Game.calculateLumpRipeAgeWithState(grandmas, rigidel, rigidelActive, dragonsCurve, realityBending, supremeIntellect);
+                // saves store floor(lumpT), so seed from the floored start or a reload changes the prediction
+                var harvestTime = Math.floor(startTime) + Game.calculateLumpRipeAgeWithState(grandmas, rigidel, rigidelActive, dragonsCurve, realityBending, supremeIntellect);
                 var oldRandom = Math.random;
                 var rng;
                 try {
@@ -4661,6 +4659,10 @@
             Game._jneUnfortunateHooked = true;
             createUnfortunates();
             var natural, picked;
+            function unfortuneLine(u) {
+                var ic = Game.Upgrades['Unfortunate cookies'].icon;
+                return '<span class="unfortunate"><div class="icon" style="vertical-align:middle;display:inline-block;background-image:url(' + ic[2] + ');background-position:' + (-ic[0] * 48) + 'px ' + (-ic[1] * 48) + 'px;transform:scale(0.5);margin:-16px;position:relative;left:-4px;top:-2px;"></div>' + picked.name.slice(picked.name.indexOf('#')) + ' : ' + picked._quip + '</span>';
+            }
             addCss('.unfortunate{color:#d84848;cursor:pointer}.unfortunate:hover{color:#e85a5a;text-shadow:0px 0px 4px #d84848 !important}');
 
             Game.registerHook('ticker', function() { picked = 0; natural = Game.TickerAge <= 0 && Game.T > Game.fps * 10; }, 'Unfortunate cookies');
@@ -4669,23 +4671,37 @@
                     natural = 0;
                     var left = unfortunates.filter(function(u) { return !u.unlocked && !u.bought; });
                     if (left.length && gpocHas('Unfortunate cookies') && Game.windowW >= Game.tickerTooNarrow && Math.random() < 0.02) {
-                        var ic = Game.Upgrades['Unfortunate cookies'].icon;
                         picked = choose(left);
-                        what = Game.Ticker = '<span class="unfortunate"><div class="icon" style="vertical-align:middle;display:inline-block;background-image:url(' + ic[2] + ');background-position:' + (-ic[0] * 48) + 'px ' + (-ic[1] * 48) + 'px;transform:scale(0.5);margin:-16px;position:relative;left:-4px;top:-2px;"></div>' + picked.name.slice(picked.name.indexOf('#')) + ' : ' + picked._quip + '</span>';
+                        what = Game.Ticker = unfortuneLine(picked);
                         Game.TickerEffect = 0;
                         if (Game.Has('Fortune tolls for you') && Game.playFortuneChime) Game.playFortuneChime();
                     }
                 }
                 return orig.call(this, what);
             }; });
-            AddEvent(Game.tickerL, 'click', function(e) {
-                if (!picked || !e.target.closest('.unfortunate')) return;
+            // Vanilla advances the news on any click in the ticker box. While an unfortune is shown, clicks in the box
+            // that miss the line are stopped before they reach it (capture on the parent). A click on the line dismisses
+            // it like vanilla and unlocks the unfortune.
+            var onUnfortuneClick = function(e) {
+                if (!picked || !e.target || !e.target.closest || !e.target.closest('.unfortunate')) return;
                 PlaySound('snd/fortune.mp3', 1);
                 Game.SparkleAt(Game.mouseX, Game.mouseY);
                 Game.Notify(picked.dname, "You've unlocked a new upgrade.", picked.icon);
                 picked.unlock();
                 picked = 0;
-            });
+            };
+            var holdTickerAdvance = function(e) {
+                if (!picked) return;
+                // a potion or a rollover can replace the line without the 'ticker' hook: then nothing is held
+                if (!Game.tickerL.querySelector('.unfortunate')) { picked = 0; return; }
+                if (!e.target || !Game.tickerL.contains(e.target)) return;
+                if (e.target.closest && e.target.closest('.unfortunate')) return;
+                if (e.stopPropagation) e.stopPropagation();
+            };
+            if (Game.tickerL.parentNode && Game.tickerL.parentNode.addEventListener) {
+                Game.tickerL.parentNode.addEventListener('click', holdTickerAdvance, true);
+            }
+            AddEvent(Game.tickerL, 'click', onUnfortuneClick);
 
             hookOnce(Game, 'GetTieredCpsMult', '_jneUnfortunateCps', function(orig) { return function(me) {
                 var mult = orig.apply(this, arguments);
@@ -4855,7 +4871,6 @@
                 Game.shimmer._retripledLuckHooked = false;
             }
 
-            var vanillaUpdateShimmers = Game.updateShimmers;
 
             Game.updateShimmers = function() {
                 for (var si in Game.shimmers) {
@@ -4885,7 +4900,6 @@
                 }
             };
             Game.updateShimmers._jneRetripledUpdateShimmersHooked = true;
-            Game.updateShimmers._jneWrappedVanillaUpdateShimmers = vanillaUpdateShimmers;
         }
 
         function formatStopwatchTime(seconds) {
@@ -6909,6 +6923,7 @@
         }
 
         function ownedNames(saveData) {
+            // h[] is the pre-0.6.7 list, safe to remove after June 2027
             return Array.isArray(saveData.boughtUpgrades) ? saveData.boughtUpgrades : (Array.isArray(saveData.h) ? saveData.h : null);
         }
 
@@ -6919,6 +6934,11 @@
 
         // Unowns covered heavenly upgrades the save does not list (toggles and Sugar trade come back through switches).
         function revokeNotInSave(saveData) {
+            // an id this build cannot resolve (stale data.js, newer save) means the list is incomplete: only add
+            if ((saveData.boughtUpgrades || []).some(function(n) { return /^#\d+$/.test(n); })) {
+                console.warn('[Heavenly Upgrades] save has heavenly ids this build cannot read, keeping current upgrades');
+                return [];
+            }
             var owned = {};
             currentRunNames(saveData, saveData.boughtUpgrades).forEach(function(n) { owned[n] = true; });
             var revoked = [];
@@ -6976,6 +6996,13 @@
             clearHookFlags('Wizard tower', TOWER_HOOK_FLAGS);
         }
 
+        function markBought(names) {
+            names.forEach(function(n) {
+                var u = Game.Upgrades[n];
+                if (u) u.bought = 1;
+            });
+        }
+
         function migrateGodzamokName(saveData) {
             // pre-0.6.7 save format, safe to remove after June 2027: rename "Godzmak's Headstart" (typo) to "Godzamok's Headstart"
             var _oldName = "Godzmak's Headstart";
@@ -6989,13 +7016,6 @@
                     saveData.boughtUpgrades.push(_newName);
                 }
             }
-        }
-
-        function markBought(names) {
-            names.forEach(function(n) {
-                var u = Game.Upgrades[n];
-                if (u) u.bought = 1;
-            });
         }
 
         // legacy h[] fallback and `upgrades` formats are pre-0.6.7, safe to remove after June 2027
@@ -7159,6 +7179,7 @@
                 restoreBuffs(saveData, true);
                 restorePantheon(saveData);
                 restoreGarden(saveData);
+                restoreDragonSlot(saveData, isFileBlock(saveData));
                 //Clear flag before returning or saves will be blocked forever
                 Game.JNE._isRestoringData = false;
                 return;
@@ -7210,7 +7231,7 @@
             updateAllToggleStates();
 
             restoreStats(saveData);
-            Object.assign(dragonSlot3(), { unlocked: 0, aura: 0 }, saveData.dragonSlot3);
+            restoreDragonSlot(saveData, fromFile);
 
             // Cache the save that was just loaded (getSaveData() returns the previous snapshot while restoring)
             if (Game.JNE) {
@@ -7262,6 +7283,8 @@
             syncBoxContents();
             unlockUnfortunates(savedData);
             ownedUnfortunatesFromSave = {};
+            // only the file block may set the live slot: a snapshot is stale once the player changes the aura or ascends
+            if (isFileBlock(savedData)) restoreDragonSlot(savedData, true);
             Game.upgradesToRebuild = 1;
             Game.storeToRefresh = 1;
         }
@@ -7276,6 +7299,7 @@
                 version: MOD_HU_VERSION,
                 initialized: function() { return isInitialized; },
                 getSaveData: getSaveData,
+                getSavedNames: function() { return getHeavenlyUpgradeNames().filter(function(n) { return TOGGLE_NAMES.indexOf(n) === -1; }); },
                 load: load,
                 restoreBoughtNow: restoreBoughtNow,
                 setupBuffModifiers: setupBuffModifiers,
@@ -7289,6 +7313,7 @@
             };
         } else {
             Game.JNE.HeavenlyUpgrades.getSaveData = getSaveData;
+            Game.JNE.HeavenlyUpgrades.getSavedNames = function() { return getHeavenlyUpgradeNames().filter(function(n) { return TOGGLE_NAMES.indexOf(n) === -1; }); };
             Game.JNE.HeavenlyUpgrades.load = load;
             Game.JNE.HeavenlyUpgrades.restoreBoughtNow = restoreBoughtNow;
             Game.JNE.HeavenlyUpgrades.setupBuffModifiers = setupBuffModifiers;

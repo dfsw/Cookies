@@ -2737,20 +2737,6 @@
     SequencePuzzle.prototype = Object.create(StateTrackingPuzzle.prototype);
     SequencePuzzle.prototype.constructor = SequencePuzzle;
 
-    SequencePuzzle.prototype.validateSequence = function(currentState, requiredSequence) {
-        if (!requiredSequence || requiredSequence.length === 0) {return true;}
-
-        if (!Array.isArray(currentState.sequence)) {return false;}
-
-        if (currentState.sequence.length !== requiredSequence.length) {return false;}
-
-        for (var i = 0; i < requiredSequence.length; i++) {
-            if (currentState.sequence[i] !== requiredSequence[i]) {return false;}
-        }
-
-        return true;
-    };
-
     SequencePuzzle.prototype.resetSequence = function() {
         var tracking = this.getTracking();
         if (tracking.reset) {
@@ -6097,7 +6083,6 @@
     // Dragon aura sequence hook: They Are Watching - Track aura changes in sequence
     function TheyAreWatchingPuzzle(puzzleId, puzzleData, registry) {
         SequencePuzzle.call(this, puzzleId, puzzleData, registry, 'theyAreWatchingTracking');
-        this.auraHooked = false;
     }
     TheyAreWatchingPuzzle.prototype = Object.create(SequencePuzzle.prototype);
     TheyAreWatchingPuzzle.prototype.constructor = TheyAreWatchingPuzzle;
@@ -6151,7 +6136,6 @@
         });
 
         tracking.hooked = true;
-        this.auraHooked = true;
     };
     TheyAreWatchingPuzzle.prototype.checkAuraSequence = function() {
         var tracking = this.getTracking();
@@ -6195,7 +6179,6 @@
             Game.dragonAura2 = currentAura2;
         }
         if (tracking) tracking.hooked = false;
-        this.auraHooked = false;
     };
     TheyAreWatchingPuzzle.prototype.onCheck = function() {
         // Check happens when aura properties are set

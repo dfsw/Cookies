@@ -56,6 +56,16 @@ The mobile version of Cookie Clicker does not support mods at this time.
 
 
 ## Changelog  
+### Version 0.9.3
+* Save file is now more condensed and hopefully more stable (shorter write times).
+* Fixed a bug that might have caused Krumblors third slot loading slowly or being lost on reload. 
+* Oyxmel of Insanity is now save scumming safe. 
+* Third dragon slot items now properly work with the Sugar Predictor while offline, also fixed a bug with vanilla and Rigidel that suffer the same offline affliction. 
+* Click to advance news ticker behavior is disabled when an Unfortunate Cookie is being shown. 
+* All is well and Six bells will no longer spawn a golden cookie when the Golden switch is on. 
+* Generation 5 clone escape puzzles are now live, easy will be easier, hard will be harder. They should play more interesting and be more fun. 
+* Minor bug fixes, improvements, and code cleanup. 
+
 
 ### Version 0.9.2
 * Nonuple casting now provides helpful console debugging info on attempts with over 4 FTHOF cast. 
@@ -65,8 +75,10 @@ The mobile version of Cookie Clicker does not support mods at this time.
 * Fever nightmare tooltip now tells you how long your last one took to pass (until 50 potions unlock), good luck on those world record attempts! 
 * Using a sugar lump in Clone Escape will now reroll your reward as well as reset the cooldown. 
 * Clone Escape now has a setting in options to use color blind friendly highlighting. 
+* Various fixes to Accomplishmint for the new Heavenly Upgrades in 0.9.0.
+* Some fixes to certain item lifetime counts getting wonky (Wrinkers, bingo wins, etc)
 * Balance changes and tweaks.
-* Minor bug fixes, balance changes, improvements, and code cleanup. 
+* Minor bug fixes, improvements, and code cleanup. 
 
 
 ### Version 0.9.1
